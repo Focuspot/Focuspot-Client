@@ -55,7 +55,7 @@ function OverlayMain(): React.JSX.Element {
             <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
           </div>
         ) : (
-          <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur transition hover:bg-surface">
+          <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur-sm transition hover:bg-surface">
             + 한마디
           </div>
         )}
@@ -77,7 +77,7 @@ function OverlayMain(): React.JSX.Element {
       </div>
 
       {nickname && (
-        <p className="mt-1.5 max-w-[140px] truncate rounded-full bg-surface/85 px-2 py-0.5 text-[10px] font-semibold text-ink-soft shadow-card backdrop-blur">
+        <p className="mt-1.5 max-w-[140px] truncate rounded-full bg-surface/85 px-2 py-0.5 text-[10px] font-semibold text-ink-soft shadow-card backdrop-blur-sm">
           {nickname}
         </p>
       )}
@@ -124,7 +124,7 @@ function OverlayMain(): React.JSX.Element {
               }}
               placeholder="지금 뭐 하고 있나요?"
               autoFocus
-              className="mb-2 w-full rounded-xl border border-cream-300 bg-surface px-2.5 py-1.5 text-[11px] text-ink outline-none focus:border-clay"
+              className="mb-2 w-full rounded-xl border border-cream-300 bg-surface px-2.5 py-1.5 text-[11px] text-ink outline-hidden focus:border-clay"
             />
             <div className="flex gap-1.5">
               <button
