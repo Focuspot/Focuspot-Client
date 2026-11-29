@@ -19,14 +19,14 @@ function OverlayMain(): React.JSX.Element {
   const characterImage = getCharacterImage(character, customImage)
 
   useEffect(() => {
-    window.electron.ipcRenderer.send('resize-overlay')
+    window.focuspot.enterOverlay()
     return () => {
-      window.electron.ipcRenderer.send('resize-setup')
+      window.focuspot.exitOverlay()
     }
   }, [])
 
   // 컴퓨터가 잠자기/화면 잠금에 들어가면 자동 일시정지
-  useEffect(() => window.electron.ipcRenderer.on('system-pause', pause), [pause])
+  useEffect(() => window.focuspot.onSystemPause(pause), [pause])
 
   const handleBubbleSubmit = (): void => {
     setBubble(bubbleInput.trim())

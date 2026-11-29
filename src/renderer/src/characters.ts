@@ -1,4 +1,4 @@
-import catImg from './assets/characters/cat.gif'
+import catImg from './assets/characters/cat.webp'
 import hamsterImg from './assets/characters/hamster.gif'
 import dogImg from './assets/characters/dog.gif'
 

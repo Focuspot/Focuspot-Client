@@ -1,8 +1,65 @@
-import { app, shell, BrowserWindow, ipcMain, powerMonitor, screen } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  powerMonitor,
+  screen,
+  session,
+  type IpcMainEvent
+} from 'electron'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { readFileSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+
+// ── 앱 화면 외 접근 차단 ──────────────────────────────────
+// 앱 창에는 focusPot 화면만 열리도록 한다. (링크·HTML 파일을 끌어다 놓거나,
+// 화면 코드가 다른 주소로 이동하려 해도 막음)
+
+/** focusPot 자체 화면 주소인지 확인 */
+function isAppUrl(url: string): boolean {
+  try {
+    const devUrl = process.env['ELECTRON_RENDERER_URL']
+    if (is.dev && devUrl) return new URL(url).origin === new URL(devUrl).origin
+    const appPage = pathToFileURL(join(__dirname, '../renderer/index.html')).href
+    return url === appPage || url.startsWith(`${appPage}#`)
+  } catch {
+    return false
+  }
+}
+
+/** 외부 링크는 https 만 기본 브라우저로 연다 (file://, 다른 앱 실행 주소 등은 차단) */
+function openExternalSafely(url: string): void {
+  try {
+    if (new URL(url).protocol === 'https:') shell.openExternal(url)
+  } catch {
+    // 잘못된 주소는 무시
+  }
+}
+
+/** IPC 메시지가 focusPot 화면에서 온 것인지 확인 */
+function fromApp(event: IpcMainEvent): boolean {
+  return isAppUrl(event.senderFrame?.url ?? '')
+}
+
+app.on('web-contents-created', (_, contents) => {
+  // 다른 페이지로 이동 차단 (해시 라우팅 #/... 은 이동이 아니므로 영향 없음)
+  contents.on('will-navigate', (event, url) => {
+    if (!isAppUrl(url)) event.preventDefault()
+  })
+  contents.on('will-redirect', (event, url) => {
+    if (!isAppUrl(url)) event.preventDefault()
+  })
+  // 새 창은 열지 않고, https 링크만 기본 브라우저로
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternalSafely(url)
+    return { action: 'deny' }
+  })
+  // <webview> 로 다른 페이지를 끼워 넣는 것 차단
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
 
 // ── 창 위치 기억 ──────────────────────────────────────────
 type WindowMode = 'setup' | 'overlay'
@@ -73,17 +130,14 @@ function createWindow(): void {
     icon, // Windows/Linux 창·작업표시줄 아이콘
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
     }
   })
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
-  })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
   })
 
   const switchMode = (next: WindowMode): void => {
@@ -102,17 +156,24 @@ function createWindow(): void {
   })
 
   // 잠자기/화면 잠금 시 타이머 자동 일시정지
-  const pauseTimer = (): void => mainWindow.webContents.send('system-pause')
+  const pauseTimer = (): void => mainWindow.webContents.send('system:pause')
   powerMonitor.on('suspend', pauseTimer)
   powerMonitor.on('lock-screen', pauseTimer)
+
+  // 화면에서 오는 메시지는 이 3개만 받고, focusPot 화면에서 온 것만 처리
+  const handlers: Record<string, (event: IpcMainEvent) => void> = {
+    'window:overlay': (e) => fromApp(e) && switchMode('overlay'),
+    'window:setup': (e) => fromApp(e) && switchMode('setup'),
+    'app:quit': (e) => fromApp(e) && app.quit()
+  }
+  for (const [channel, handler] of Object.entries(handlers)) ipcMain.on(channel, handler)
+
+  // 창이 닫히면 연결 해제 (macOS에서 창을 다시 열 때 중복 등록 방지)
   mainWindow.on('closed', () => {
     powerMonitor.off('suspend', pauseTimer)
     powerMonitor.off('lock-screen', pauseTimer)
+    for (const [channel, handler] of Object.entries(handlers)) ipcMain.off(channel, handler)
   })
-
-  ipcMain.on('resize-overlay', () => switchMode('overlay'))
-  ipcMain.on('resize-setup', () => switchMode('setup'))
-  ipcMain.on('quit-app', () => app.quit())
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
@@ -129,6 +190,13 @@ function createWindow(): void {
 app.whenReady().then(() => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.focuspot.app')
+
+  // 카메라·마이크·위치·알림 등 권한 요청은 모두 거절 (방 코드 복사용 클립보드 쓰기만 허용)
+  const allowed = new Set(['clipboard-sanitized-write'])
+  session.defaultSession.setPermissionRequestHandler((_, permission, callback) =>
+    callback(allowed.has(permission))
+  )
+  session.defaultSession.setPermissionCheckHandler((_, permission) => allowed.has(permission))
 
   // 개발 모드(npm run dev)에서도 Dock에 focusPot 아이콘 표시 (빌드된 앱은 build/icon.icns 사용)
   if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)

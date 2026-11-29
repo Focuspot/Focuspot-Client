@@ -197,5 +197,10 @@ def render(name: str, cfg: dict) -> None:
     )
 
 
+# 고양이는 Gemini로 만든 애니메이션(cat.webp)을 쓰므로 GIF를 만들지 않는다
+SKIP = {'cat'}
+
 for n, c in CONF.items():
+    if n in SKIP:
+        continue
     render(n, c)

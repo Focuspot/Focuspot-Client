@@ -11,6 +11,17 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
   - resources/**
+# 빌드된 앱을 외부에서 조작하지 못하게 하는 Electron 보안 스위치
+electronFuses:
+  runAsNode: false # ELECTRON_RUN_AS_NODE 로 앱을 Node 처럼 실행 금지
+  enableNodeOptionsEnvironmentVariable: false # NODE_OPTIONS 로 코드 주입 금지
+  enableNodeCliInspectArguments: false # --inspect 디버거 연결 금지
+  enableEmbeddedAsarIntegrityValidation: true # app.asar 변조 검사 (macOS)
+  onlyLoadAppFromAsar: true # app.asar 외 다른 위치의 코드 로드 금지
+  enableCookieEncryption: true # 쿠키 저장소 암호화
+  # 화면을 file:// 로 불러오고 ES 모듈 스크립트를 쓰므로 유지
+  # (끄려면 화면을 app:// 같은 자체 프로토콜로 옮겨야 함)
+  grantFileProtocolExtraPrivileges: true
 win:
   executableName: focusPot
 nsis:
@@ -20,6 +31,10 @@ nsis:
   createDesktopShortcut: always
 mac:
   entitlementsInherit: build/entitlements.mac.plist
+  # Apple Developer ID 인증서가 없어 ad-hoc 서명으로 빌드하는 동안은 꺼 둔다.
+  # (ad-hoc + hardenedRuntime 이면 팀 ID가 없어 Electron 프레임워크 로드가 거부되어 실행 불가)
+  # Developer ID 서명·공증(notarize)을 설정할 때 true 로 바꿀 것 — entitlements 는 allow-jit 만 있으면 됨
+  hardenedRuntime: false
   notarize: false
 dmg:
   artifactName: ${productName}-${version}.${ext}

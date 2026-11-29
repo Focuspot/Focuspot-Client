@@ -4,6 +4,12 @@ import { useAppStore } from '../store/useAppStore'
 import DraggableLayout from '../components/DraggableLayout'
 import BackButton from '../components/BackButton'
 import { CHARACTERS, DefaultCharacterId } from '../characters'
+import {
+  ACCEPT_ATTR,
+  UPLOAD_LIMITS,
+  formatBytes,
+  processCharacterImage
+} from '../utils/imageUpload'
 
 function ProfileSetup(): React.JSX.Element {
   const navigate = useNavigate()
@@ -17,24 +23,34 @@ function ProfileSetup(): React.JSX.Element {
   const customImage = useAppStore((state) => state.customImage)
 
   const [fileName, setFileName] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0]
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const input = e.target
+    const file = input.files?.[0]
+    input.value = '' // 같은 파일을 다시 골라도 다시 검사되도록
     if (!file) return
 
-    const reader = new FileReader()
-    reader.onload = (): void => {
-      setCustomImage(reader.result as string)
-      setCharacter('custom')
-      setFileName(file.name)
+    setUploading(true)
+    const result = await processCharacterImage(file)
+    setUploading(false)
+
+    if (!result.ok) {
+      setUploadError(result.error)
+      return
     }
-    reader.readAsDataURL(file)
+    setUploadError(null)
+    setCustomImage(result.dataUrl)
+    setCharacter('custom')
+    setFileName(file.name)
   }
 
   const handleSelectDefault = (id: DefaultCharacterId): void => {
     setCharacter(id)
     setCustomImage(null)
     setFileName(null)
+    setUploadError(null)
   }
 
   const canStart = nickname.trim().length > 0
@@ -108,12 +124,7 @@ function ProfileSetup(): React.JSX.Element {
               : 'border-cream-300 hover:border-clay/50'
           }`}
         >
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/gif"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
+          <input type="file" accept={ACCEPT_ATTR} onChange={handleFileUpload} className="hidden" />
           {customImage ? (
             <img
               src={customImage}
@@ -127,13 +138,20 @@ function ProfileSetup(): React.JSX.Element {
           )}
           <span className="min-w-0">
             <span className="block truncate text-xs font-semibold text-ink">
-              {fileName ?? '내 이미지 올리기'}
+              {uploading ? '이미지 확인 중…' : (fileName ?? '내 이미지 올리기')}
             </span>
             <span className="block text-[11px] text-ink-muted">
-              PNG · JPG · GIF — 이 컴퓨터에만 저장돼요
+              PNG · JPG · GIF · WebP — 움직이는 이미지는{' '}
+              {formatBytes(UPLOAD_LIMITS.animatedMaxBytes)}, {UPLOAD_LIMITS.animatedMaxSize}×
+              {UPLOAD_LIMITS.animatedMaxSize} 이하
             </span>
           </span>
         </label>
+        {uploadError && (
+          <p role="alert" className="mt-2 text-[11px] font-medium text-red-500 dark:text-red-400">
+            {uploadError}
+          </p>
+        )}
       </div>
 
       <button

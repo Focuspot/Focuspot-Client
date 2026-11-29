@@ -1,6 +1,6 @@
 function ExitButton(): React.JSX.Element {
   const handleQuit = (): void => {
-    window.electron.ipcRenderer.send('quit-app')
+    window.focuspot.quit()
   }
 
   return (
