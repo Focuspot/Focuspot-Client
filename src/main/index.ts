@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, powerMonitor, screen } from 'electr
 import { join } from 'path'
 import { readFileSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
 
 // ── 창 위치 기억 ──────────────────────────────────────────
 type WindowMode = 'setup' | 'overlay'
@@ -69,6 +70,7 @@ function createWindow(): void {
     resizable: false,
     hasShadow: false,
     backgroundColor: '#00000000',
+    icon, // Windows/Linux 창·작업표시줄 아이콘
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -110,7 +112,6 @@ function createWindow(): void {
 
   ipcMain.on('resize-overlay', () => switchMode('overlay'))
   ipcMain.on('resize-setup', () => switchMode('setup'))
-  ipcMain.on('resize-result', () => switchMode('setup'))
   ipcMain.on('quit-app', () => app.quit())
 
   // HMR for renderer base on electron-vite cli.
@@ -127,7 +128,10 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.focuspot.app')
+
+  // 개발 모드(npm run dev)에서도 Dock에 focusPot 아이콘 표시 (빌드된 앱은 build/icon.icns 사용)
+  if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

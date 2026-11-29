@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getStreak, todayKey, useAppStore } from '../store/useAppStore'
 import DraggableLayout from '../components/DraggableLayout'
@@ -47,10 +46,6 @@ function ResultScreen(): React.JSX.Element {
   const weekMax = Math.max(...week.map((d) => d.seconds), 1)
 
   const characterImage = getCharacterImage(character, customImage)
-
-  useEffect(() => {
-    window.electron.ipcRenderer.send('resize-result')
-  }, [])
 
   return (
     <DraggableLayout className="px-7 pb-6">

@@ -9,7 +9,7 @@ function Logo({ size = 88, className = '' }: LogoProps): React.JSX.Element {
   return (
     <img
       src={logo}
-      alt="FocusPot"
+      alt="focusPot"
       width={size}
       height={size}
       className={className}
@@ -21,7 +21,7 @@ function Logo({ size = 88, className = '' }: LogoProps): React.JSX.Element {
 export function Wordmark({ className = '' }: { className?: string }): React.JSX.Element {
   return (
     <p className={`font-extrabold tracking-tight text-ink ${className}`}>
-      Focus<span className="text-clay">Pot</span>
+      focus<span className="text-clay">Pot</span>
     </p>
   )
 }
