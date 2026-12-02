@@ -2,21 +2,13 @@ import { useNavigate } from 'react-router-dom'
 import { getStreak, todayKey, useAppStore } from '../store/useAppStore'
 import DraggableLayout from '../components/DraggableLayout'
 import ExitButton from '../components/ExitButton'
-import { formatTime, getCharacterImage } from '../characters'
+import { formatDuration, formatTime, getCharacterImage } from '../characters'
 
 function getMessage(seconds: number): string {
   if (seconds >= 3600 * 2) return '오늘 화분이 활짝 피었어요 🌸'
   if (seconds >= 3600) return '쑥쑥 자랐어요! 대단해요 🌿'
   if (seconds >= 60 * 25) return '새싹이 돋았어요 🌱'
   return '작은 한 걸음도 소중해요 🌱'
-}
-
-function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  if (h > 0) return `${h}시간 ${m}분`
-  if (m > 0) return `${m}분`
-  return `${seconds}초`
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']

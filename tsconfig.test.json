@@ -1,0 +1,20 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
+  "include": [
+    "tests/**/*",
+    "src/renderer/src/**/*",
+    "src/main/guards.ts",
+    "src/main/session.ts",
+    "src/main/windowPosition.ts",
+    "src/preload/*.d.ts",
+    "vitest.config.mts",
+    "playwright.config.ts"
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@renderer/*": ["./src/renderer/src/*"]
+    }
+  }
+}

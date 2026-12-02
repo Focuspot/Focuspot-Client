@@ -46,3 +46,7 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Test outputs
+test-results/
+playwright-report/

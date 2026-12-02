@@ -2,13 +2,12 @@ appId: com.focuspot.app
 productName: focusPot
 directories:
   buildResources: build
+# 앱에 넣을 파일만 지정 (허용 목록) — 테스트·설정 파일이 새로 생겨도 실수로 들어가지 않도록
+# 실행에 필요한 node_modules(dependencies)는 electron-builder 가 자동으로 추가
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md,scripts/**}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - out/**
+  - resources/**
+  - package.json
 asarUnpack:
   - resources/**
 # 빌드된 앱을 외부에서 조작하지 못하게 하는 Electron 보안 스위치
@@ -24,6 +23,11 @@ electronFuses:
   grantFileProtocolExtraPrivileges: true
 win:
   executableName: focusPot
+  # 대부분의 윈도우 PC(인텔·AMD)는 x64. 애플 실리콘 맥에서 빌드하면 기본값이 arm64 라 직접 지정
+  target:
+    - target: nsis
+      arch:
+        - x64
 nsis:
   artifactName: ${productName}-${version}-setup.${ext}
   shortcutName: ${productName}

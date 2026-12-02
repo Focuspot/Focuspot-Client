@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store/useAppStore'
-import { formatTime, getCharacterImage } from '../characters'
+import { formatTime, getCharacterImage, getCharacterRestImage } from '../characters'
 import { useStopwatch } from '../hooks/useStopwatch'
+import CharacterAvatar from '../components/CharacterAvatar'
+import { cheerAt } from '../cheers'
 
 function OverlayMain(): React.JSX.Element {
   const navigate = useNavigate()
@@ -11,12 +13,16 @@ function OverlayMain(): React.JSX.Element {
   const customImage = useAppStore((state) => state.customImage)
   const finishSession = useAppStore((state) => state.finishSession)
 
-  const { seconds, isRunning, toggle, pause } = useStopwatch()
+  const { seconds, isRunning, clock, toggle, pause } = useStopwatch()
   const [bubble, setBubble] = useState('')
   const [showInput, setShowInput] = useState(false)
   const [bubbleInput, setBubbleInput] = useState('')
 
   const characterImage = getCharacterImage(character, customImage)
+  const restImage = getCharacterRestImage(character, customImage)
+
+  // 말풍선: 내가 쓴 말이 항상 우선. 없으면 쉬는 중 안내 → 시간대별 응원 → "+ 한마디"
+  const autoBubble = bubble ? null : !isRunning ? '잠깐 쉬는 중 ☕' : cheerAt(seconds)
 
   useEffect(() => {
     window.focuspot.enterOverlay()
@@ -28,6 +34,19 @@ function OverlayMain(): React.JSX.Element {
   // 컴퓨터가 잠자기/화면 잠금에 들어가면 자동 일시정지
   useEffect(() => window.focuspot.onSystemPause(pause), [pause])
 
+  // 진행 중 세션 저장 — 앱이 갑자기 꺼져도 다음 실행 때 기록되도록
+  // 시작·일시정지 때 바로, 실행 중에는 5초마다, 창이 닫히기 직전에 한 번 더 저장
+  useEffect(() => {
+    const save = (): void => window.focuspot.saveSession({ ...clock, lastSeenAt: Date.now() })
+    save()
+    const id = setInterval(save, 5000)
+    window.addEventListener('beforeunload', save)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('beforeunload', save)
+    }
+  }, [clock])
+
   const handleBubbleSubmit = (): void => {
     setBubble(bubbleInput.trim())
     setShowInput(false)
@@ -35,6 +54,7 @@ function OverlayMain(): React.JSX.Element {
   }
 
   const handleFinish = (): void => {
+    window.focuspot.saveSession(null)
     finishSession(seconds)
     navigate('/result')
   }
@@ -54,6 +74,14 @@ function OverlayMain(): React.JSX.Element {
             <span className="line-clamp-2 break-all">{bubble}</span>
             <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
           </div>
+        ) : autoBubble ? (
+          <div
+            role="status"
+            className="relative rounded-2xl bg-sage-light px-3 py-1.5 text-[11px] font-semibold leading-snug text-sage-dark shadow-float"
+          >
+            <span className="line-clamp-2 break-all">{autoBubble}</span>
+            <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-sage-light" />
+          </div>
         ) : (
           <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur-sm transition hover:bg-surface">
             + 한마디
@@ -63,12 +91,20 @@ function OverlayMain(): React.JSX.Element {
 
       {/* 캐릭터 */}
       <div className={`relative ${isRunning ? 'animate-bob' : ''}`}>
-        <img
+        <CharacterAvatar
           src={characterImage}
-          alt="character"
-          className="h-16 w-16 rounded-full object-cover shadow-float ring-[3px] ring-surface"
-          draggable={false}
+          paused={!isRunning}
+          restSrc={restImage}
+          className="h-16 w-16 shadow-float ring-[3px] ring-surface"
         />
+        {!isRunning && (
+          <span
+            aria-hidden
+            className="absolute -top-1 -right-2 animate-zz text-[11px] font-black text-ink-soft"
+          >
+            zZ
+          </span>
+        )}
         <span
           className={`absolute bottom-0 right-0 h-4 w-4 rounded-full border-[3px] border-surface ${
             isRunning ? 'bg-sage' : 'bg-amber-400'

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 
+export interface Clock {
+  accumulatedMs: number // 일시정지 전까지 쌓인 시간
+  startedAt: number | null // 실행 중이면 마지막으로 시작한 시각
+}
+
 interface Stopwatch {
   seconds: number
   isRunning: boolean
+  /** 시작·일시정지 때만 바뀌는 내부 상태 (진행 중 세션 저장용) */
+  clock: Clock
   toggle: () => void
   pause: () => void
-}
-
-interface Clock {
-  accumulatedMs: number // 일시정지 전까지 쌓인 시간
-  startedAt: number | null // 실행 중이면 마지막으로 시작한 시각
 }
 
 /**
@@ -53,5 +55,5 @@ export function useStopwatch(autoStart = true): Stopwatch {
   const elapsedMs =
     clock.accumulatedMs + (clock.startedAt !== null ? Math.max(0, now - clock.startedAt) : 0)
 
-  return { seconds: Math.floor(elapsedMs / 1000), isRunning, toggle, pause }
+  return { seconds: Math.floor(elapsedMs / 1000), isRunning, clock, toggle, pause }
 }

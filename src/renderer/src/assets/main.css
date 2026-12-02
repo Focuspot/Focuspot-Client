@@ -37,6 +37,7 @@
 
   --animate-bob: bob 3.2s ease-in-out infinite;
   --animate-pulse-dot: pulseDot 1.6s ease-in-out infinite;
+  --animate-zz: zz 2.4s ease-in-out infinite;
 }
 
 @keyframes bob {
@@ -46,6 +47,18 @@
   }
   50% {
     transform: translateY(-4px);
+  }
+}
+
+@keyframes zz {
+  0%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(2px, -4px);
+    opacity: 1;
   }
 }
 

@@ -13,6 +13,16 @@ export function todayKey(date = new Date()): string {
   return `${y}-${m}-${d}`
 }
 
+import type { ActiveSession } from '../../../preload/index.d'
+
+export type { ActiveSession }
+
+/** 저장된 진행 세션의 실제 집중 시간(초). 앱이 꺼진 뒤의 시간은 세지 않는다 */
+export function activeSessionSeconds(s: ActiveSession): number {
+  const running = s.startedAt !== null ? Math.max(0, s.lastSeenAt - s.startedAt) : 0
+  return Math.floor((s.accumulatedMs + running) / 1000)
+}
+
 interface AppState {
   mode: Mode
   nickname: string
@@ -22,6 +32,7 @@ interface AppState {
   totalSeconds: number // 방금 끝난 세션 시간
   dailySeconds: Record<string, number> // 날짜별 누적 집중 시간
   theme: Theme
+  recoveredSeconds: number | null // 이번 실행에서 복구해 기록한 시간 (알림용, 저장 안 함)
 
   setMode: (mode: Mode) => void
   setNickname: (nickname: string) => void
@@ -30,6 +41,18 @@ interface AppState {
   setRoomCode: (code: string) => void
   finishSession: (seconds: number) => void
   setTheme: (theme: Theme) => void
+  recoverSession: (session: ActiveSession) => void
+  dismissRecovered: () => void
+}
+
+/** dailySeconds 의 해당 날짜에 seconds 를 더한 새 객체 */
+function addSeconds(
+  daily: Record<string, number>,
+  seconds: number,
+  at = new Date()
+): Record<string, number> {
+  const key = todayKey(at)
+  return { ...daily, [key]: (daily[key] ?? 0) + seconds }
 }
 
 const STORAGE_KEY = 'focuspot'
@@ -80,6 +103,7 @@ export const useAppStore = create<AppState>()(
       totalSeconds: 0,
       dailySeconds: {},
       theme: 'system',
+      recoveredSeconds: null,
 
       setMode: (mode) => set({ mode }),
       setNickname: (nickname) => set({ nickname }),
@@ -88,18 +112,26 @@ export const useAppStore = create<AppState>()(
       setRoomCode: (roomCode) => set({ roomCode }),
       setTheme: (theme) => set({ theme }),
       finishSession: (seconds) =>
+        set((state) => ({
+          totalSeconds: seconds,
+          dailySeconds: addSeconds(state.dailySeconds, seconds)
+        })),
+      // 지난 실행에서 끝내지 못한 세션을 마지막으로 살아 있던 날짜에 기록
+      recoverSession: (session) =>
         set((state) => {
-          const key = todayKey()
+          const seconds = activeSessionSeconds(session)
+          if (seconds < 1) return {}
           return {
-            totalSeconds: seconds,
-            dailySeconds: { ...state.dailySeconds, [key]: (state.dailySeconds[key] ?? 0) + seconds }
+            dailySeconds: addSeconds(state.dailySeconds, seconds, new Date(session.lastSeenAt)),
+            recoveredSeconds: seconds
           }
-        })
+        }),
+      dismissRecovered: () => set({ recoveredSeconds: null })
     }),
     {
       name: STORAGE_KEY,
       storage: createJSONStorage(() => safeStorage),
-      // 세션 중 상태(mode, roomCode, totalSeconds)는 저장하지 않음
+      // 화면 상태(mode, roomCode, totalSeconds, recoveredSeconds)는 저장하지 않음
       partialize: (state) => ({
         nickname: state.nickname,
         character: state.character,

@@ -10,9 +10,12 @@ import {
 } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, rmSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { isSafeExternalUrl, matchesAppUrl } from './guards'
+import { sanitizeSession } from './session'
+import { defaultPositionIn, isPositionVisible, type Point } from './windowPosition'
 
 // ── 앱 화면 외 접근 차단 ──────────────────────────────────
 // 앱 창에는 focusPot 화면만 열리도록 한다. (링크·HTML 파일을 끌어다 놓거나,
@@ -20,23 +23,16 @@ import icon from '../../resources/icon.png?asset'
 
 /** focusPot 자체 화면 주소인지 확인 */
 function isAppUrl(url: string): boolean {
-  try {
-    const devUrl = process.env['ELECTRON_RENDERER_URL']
-    if (is.dev && devUrl) return new URL(url).origin === new URL(devUrl).origin
-    const appPage = pathToFileURL(join(__dirname, '../renderer/index.html')).href
-    return url === appPage || url.startsWith(`${appPage}#`)
-  } catch {
-    return false
-  }
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  return matchesAppUrl(url, {
+    devUrl: is.dev && devUrl ? devUrl : undefined,
+    appPage: pathToFileURL(join(__dirname, '../renderer/index.html')).href
+  })
 }
 
 /** 외부 링크는 https 만 기본 브라우저로 연다 (file://, 다른 앱 실행 주소 등은 차단) */
 function openExternalSafely(url: string): void {
-  try {
-    if (new URL(url).protocol === 'https:') shell.openExternal(url)
-  } catch {
-    // 잘못된 주소는 무시
-  }
+  if (isSafeExternalUrl(url)) shell.openExternal(url)
 }
 
 /** IPC 메시지가 focusPot 화면에서 온 것인지 확인 */
@@ -61,9 +57,37 @@ app.on('web-contents-created', (_, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault())
 })
 
+// ── 진행 중 집중 세션 저장 (강제 종료 대비) ─────────────────
+// localStorage 는 디스크 기록이 몇 초씩 늦어 강제 종료 시 최근 값이 사라지므로 파일에 바로 쓴다.
+const sessionPath = (): string => join(app.getPath('userData'), 'active-session.json')
+function registerSessionHandlers(): void {
+  ipcMain.on('session:save', (event, value: unknown) => {
+    event.returnValue = true // sendSync 이므로 항상 응답
+    if (!fromApp(event)) return
+    try {
+      if (value === null) rmSync(sessionPath(), { force: true })
+      else {
+        const session = sanitizeSession(value)
+        if (session) writeFileSync(sessionPath(), JSON.stringify(session))
+      }
+    } catch {
+      // 저장 실패는 무시 (다음 저장 때 다시 시도)
+    }
+  })
+  ipcMain.handle('session:take', (event) => {
+    if (!isAppUrl(event.senderFrame?.url ?? '')) return null
+    try {
+      const session = sanitizeSession(JSON.parse(readFileSync(sessionPath(), 'utf-8')))
+      rmSync(sessionPath(), { force: true })
+      return session
+    } catch {
+      return null
+    }
+  })
+}
+
 // ── 창 위치 기억 ──────────────────────────────────────────
 type WindowMode = 'setup' | 'overlay'
-type Point = { x: number; y: number }
 
 const SIZES: Record<WindowMode, { width: number; height: number }> = {
   setup: { width: 420, height: 680 },
@@ -90,22 +114,15 @@ function savePositions(positions: Partial<Record<WindowMode, Point>>): void {
 
 /** 저장된 위치가 현재 연결된 모니터 안에 있을 때만 사용 */
 function isVisible(pos: Point, mode: WindowMode): boolean {
-  const { width, height } = SIZES[mode]
-  return screen.getAllDisplays().some(({ workArea: a }) => {
-    const cx = pos.x + width / 2
-    const cy = pos.y + height / 2
-    return cx >= a.x && cx <= a.x + a.width && cy >= a.y && cy <= a.y + a.height
-  })
+  return isPositionVisible(
+    pos,
+    SIZES[mode],
+    screen.getAllDisplays().map((d) => d.workArea)
+  )
 }
 
 function defaultPosition(mode: WindowMode): Point {
-  const a = screen.getPrimaryDisplay().workArea
-  const { width, height } = SIZES[mode]
-  if (mode === 'overlay') return { x: a.x + a.width - width - 24, y: a.y + 24 } // 오른쪽 위
-  return {
-    x: Math.round(a.x + (a.width - width) / 2),
-    y: Math.round(a.y + (a.height - height) / 2)
-  }
+  return defaultPositionIn(screen.getPrimaryDisplay().workArea, SIZES[mode], mode === 'overlay')
 }
 
 function createWindow(): void {
@@ -197,6 +214,8 @@ app.whenReady().then(() => {
     callback(allowed.has(permission))
   )
   session.defaultSession.setPermissionCheckHandler((_, permission) => allowed.has(permission))
+
+  registerSessionHandlers()
 
   // 개발 모드(npm run dev)에서도 Dock에 focusPot 아이콘 표시 (빌드된 앱은 build/icon.icns 사용)
   if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)

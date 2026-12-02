@@ -1,0 +1,61 @@
+# focusPot CI — push 할 때마다 자동으로 테스트
+#  1) check : 타입체크 · 린트 · 부분 테스트 (Linux, 빠름)
+#  2) e2e   : 실제 앱을 띄우는 통합 테스트 (macOS — 앱이 macOS 기준이라)
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+# 같은 브랜치에 새로 push 하면 이전 실행은 취소
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 타입체크 · 린트 · 부분 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: 의존성 설치
+        run: npm ci
+      - name: 타입체크
+        run: npm run typecheck
+      - name: 린트
+        run: npm run lint
+      - name: 부분 테스트 (Vitest)
+        run: npm run test
+
+  e2e:
+    name: 통합 테스트 (macOS)
+    needs: check # 기본 검사가 통과해야 실행
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: 의존성 설치
+        run: npm ci
+      - name: 통합 테스트 (Playwright + Electron)
+        run: npm run test:e2e
+      - name: 실패 시 결과 저장 (trace)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: test-results/
+          retention-days: 7
