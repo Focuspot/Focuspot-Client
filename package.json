@@ -1,7 +1,7 @@
 {
   "name": "focuspot-client",
   "productName": "focusPot",
-  "version": "1.0.0",
+  "version": "0.5.0",
   "description": "친구들과 함께하는 집중 타이머",
   "main": "./out/main/index.js",
   "author": "example.com",
