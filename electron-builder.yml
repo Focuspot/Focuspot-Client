@@ -52,3 +52,10 @@ linux:
 appImage:
   artifactName: ${productName}-${version}.${ext}
 npmRebuild: false
+# 릴리스 위치 — 빌드 시 자동 업데이트용 latest.yml 도 함께 생성됨
+# (실제 업로드는 GitHub Actions(release.yml)가 하므로 빌드는 항상 --publish never)
+publish:
+  provider: github
+  owner: Focuspot
+  repo: Focuspot-Client
+  releaseType: draft

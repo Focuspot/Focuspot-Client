@@ -1,0 +1,98 @@
+# focusPot 릴리스 — 버전 태그(v0.5.1 등)를 push 하면
+#  1) build   : 윈도우(.exe)와 맥(.dmg/.zip)을 동시에 빌드
+#  2) release : GitHub Releases 에 "초안(draft)" 으로 올림 → 직접 확인 후 Publish
+#
+# 사용법:
+#   npm version patch          # 0.5.0 → 0.5.1 + 커밋 + 태그 v0.5.1
+#   git push --follow-tags     # 태그까지 push → 이 워크플로 시작
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+# 같은 태그로 두 번 돌지 않도록
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 빌드 (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            # 실제 빌드 전에 타입체크까지 (npm run build 포함)
+            command: npm run build:win -- --publish never
+          - name: macOS
+            os: macos-latest
+            # 인증서가 없으므로 ad-hoc 서명(-) — 애플 실리콘 맥에서 실행되려면 서명이 꼭 필요
+            command: npm run build:mac -- --publish never -c.mac.identity=-
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: 태그와 package.json 버전이 같은지 확인
+        shell: bash
+        run: |
+          VERSION="v$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::태그($GITHUB_REF_NAME)와 package.json 버전($VERSION)이 다릅니다. 'npm version' 으로 태그를 만들어 주세요."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm test
+
+      - name: 앱 빌드
+        run: ${{ matrix.command }}
+        env:
+          # 키체인에서 인증서를 찾지 않음 (없으므로)
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focuspot-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.blockmap
+            dist/latest*.yml
+
+  release:
+    name: Releases 에 초안 올리기
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # 릴리스를 만들 권한 (이 job 에만)
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: 초안 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la files
+          gh release create "$GITHUB_REF_NAME" files/* \
+            --draft \
+            --title "focusPot $GITHUB_REF_NAME" \
+            --generate-notes
