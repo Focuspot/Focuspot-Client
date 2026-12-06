@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store/useAppStore'
-import { formatTime, getCharacterImage, getCharacterRestImage } from '../characters'
+import { formatTime, getCharacterImage, getCharacterStillImage } from '../characters'
 import { useStopwatch } from '../hooks/useStopwatch'
 import CharacterAvatar from '../components/CharacterAvatar'
 import { cheerAt } from '../cheers'
@@ -19,7 +19,7 @@ function OverlayMain(): React.JSX.Element {
   const [bubbleInput, setBubbleInput] = useState('')
 
   const characterImage = getCharacterImage(character, customImage)
-  const restImage = getCharacterRestImage(character, customImage)
+  const restImage = getCharacterStillImage(character, customImage, 'rest')
 
   // 말풍선: 내가 쓴 말이 항상 우선. 없으면 쉬는 중 안내 → 시간대별 응원 → "+ 한마디"
   const autoBubble = bubble ? null : !isRunning ? '잠깐 쉬는 중 ☕' : cheerAt(seconds)
@@ -94,7 +94,7 @@ function OverlayMain(): React.JSX.Element {
         <CharacterAvatar
           src={characterImage}
           paused={!isRunning}
-          restSrc={restImage}
+          stillSrc={restImage}
           className="h-16 w-16 shadow-float ring-[3px] ring-surface"
         />
         {!isRunning && (

@@ -2,7 +2,13 @@ import { useNavigate } from 'react-router-dom'
 import { getStreak, todayKey, useAppStore } from '../store/useAppStore'
 import DraggableLayout from '../components/DraggableLayout'
 import ExitButton from '../components/ExitButton'
-import { formatDuration, formatTime, getCharacterImage } from '../characters'
+import CharacterAvatar from '../components/CharacterAvatar'
+import {
+  formatDuration,
+  formatTime,
+  getCharacterImage,
+  getCharacterStillImage
+} from '../characters'
 
 function getMessage(seconds: number): string {
   if (seconds >= 3600 * 2) return '오늘 화분이 활짝 피었어요 🌸'
@@ -38,6 +44,8 @@ function ResultScreen(): React.JSX.Element {
   const weekMax = Math.max(...week.map((d) => d.seconds), 1)
 
   const characterImage = getCharacterImage(character, customImage)
+  // 집중을 끝낸 모습: _end 이미지, 없으면 움직이는 이미지를 멈춰서
+  const endImage = getCharacterStillImage(character, customImage, 'end')
 
   return (
     <DraggableLayout className="px-7 pb-6">
@@ -48,11 +56,12 @@ function ResultScreen(): React.JSX.Element {
 
         <div className="w-full rounded-[28px] bg-surface px-6 pb-7 pt-10 text-center shadow-card">
           <div className="relative mx-auto -mt-20 mb-4 h-24 w-24">
-            <img
+            <CharacterAvatar
               src={characterImage}
-              alt="character"
-              className="h-24 w-24 rounded-full object-cover shadow-float ring-4 ring-surface"
-              draggable={false}
+              paused
+              stillSrc={endImage}
+              dimFrozen={false}
+              className="h-24 w-24 shadow-float ring-4 ring-surface"
             />
           </div>
           <p className="text-base font-bold">{nickname || '집중러'}</p>

@@ -84,13 +84,33 @@ describe('CharacterAvatar (일시정지 반응)', () => {
 
   it('쉬는 중 이미지가 있으면 그 이미지로 바뀐다', () => {
     const { container, rerender } = render(
-      <CharacterAvatar src="cat.webp" restSrc="cat-rest.webp" paused={false} />
+      <CharacterAvatar src="cat.webp" stillSrc="cat_rest.png" paused={false} />
     )
-    const rest = container.querySelector('img[src="cat-rest.webp"]')!
+    const rest = container.querySelector('img[src="cat_rest.png"]')!
     expect(rest.className).toContain('opacity-0')
-    rerender(<CharacterAvatar src="cat.webp" restSrc="cat-rest.webp" paused />)
+    rerender(<CharacterAvatar src="cat.webp" stillSrc="cat_rest.png" paused />)
     expect(rest.className).toContain('opacity-100')
     expect(container.querySelector('img[alt=character]')!.className).toContain('opacity-0')
     expect(container.querySelector('canvas')).toBeNull()
+  })
+
+  it('멈춘 장면은 기본으로 흐리게, 결과 화면(dimFrozen=false)은 선명하게', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const { container, rerender } = render(<CharacterAvatar src="cat.webp" paused />)
+    expect(container.querySelector('canvas')!.className).toContain('grayscale')
+    rerender(<CharacterAvatar src="cat.webp" paused dimFrozen={false} />)
+    expect(container.querySelector('canvas')!.className).not.toContain('grayscale')
+  })
+
+  it('처음부터 멈춤이면 이미지를 다 불러온 뒤 장면을 그린다', () => {
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const { container } = render(<CharacterAvatar src="cat.webp" paused />)
+    const img = container.querySelector('img[alt=character]') as HTMLImageElement
+    Object.defineProperty(img, 'complete', { value: true })
+    Object.defineProperty(img, 'naturalWidth', { value: 320 })
+    Object.defineProperty(img, 'naturalHeight', { value: 320 })
+    getContext.mockClear()
+    fireEvent.load(img)
+    expect(getContext).toHaveBeenCalled()
   })
 })

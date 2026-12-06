@@ -2,20 +2,34 @@ import { describe, expect, it } from 'vitest'
 import {
   CHARACTERS,
   getCharacterImage,
-  getCharacterRestImage
+  getCharacterStillImage
 } from '../../src/renderer/src/characters'
 
+const CUSTOM = 'data:image/png;base64,xx'
+
 describe('캐릭터 이미지', () => {
-  it('기본 캐릭터 3종', () => {
-    expect(CHARACTERS.map((c) => c.id)).toEqual(['cat', 'hamster', 'dog'])
+  it('기본 캐릭터 4종', () => {
+    expect(CHARACTERS.map((c) => c.id)).toEqual(['cat', 'hamster', 'dog', 'lesserPanda'])
   })
   it('직접 올린 이미지가 있으면 그것을 우선', () => {
-    expect(getCharacterImage('cat', 'data:image/png;base64,xx')).toBe('data:image/png;base64,xx')
+    expect(getCharacterImage('cat', CUSTOM)).toBe(CUSTOM)
   })
   it('모르는 캐릭터는 첫 번째(고양이)로', () => {
     expect(getCharacterImage('unknown', null)).toBe(CHARACTERS[0].image)
   })
-  it('직접 올린 이미지는 쉬는 중 이미지가 없다', () => {
-    expect(getCharacterRestImage('cat', 'data:image/png;base64,xx')).toBeNull()
+})
+
+describe('정지 이미지 (_rest / _end)', () => {
+  it('파일이 있는 캐릭터는 _rest, _end 이미지를 찾는다', () => {
+    expect(getCharacterStillImage('lesserPanda', null, 'rest')).toMatch(/lesserPanda_rest\.webp/)
+    expect(getCharacterStillImage('lesserPanda', null, 'end')).toMatch(/lesserPanda_end\.webp/)
+  })
+  it('파일이 없는 캐릭터는 null (→ 움직이는 이미지를 멈춰서 대신)', () => {
+    expect(getCharacterStillImage('hamster', null, 'rest')).toBeNull()
+    expect(getCharacterStillImage('hamster', null, 'end')).toBeNull()
+  })
+  it('직접 올린 이미지는 항상 null', () => {
+    expect(getCharacterStillImage('lesserPanda', CUSTOM, 'rest')).toBeNull()
+    expect(getCharacterStillImage('lesserPanda', CUSTOM, 'end')).toBeNull()
   })
 })

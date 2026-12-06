@@ -83,7 +83,7 @@ function ProfileSetup(): React.JSX.Element {
         </div>
 
         <p className="label">캐릭터</p>
-        <div className="mb-3 grid grid-cols-3 gap-2.5">
+        <div className="mb-3 grid grid-cols-4 gap-2">
           {CHARACTERS.map((c) => {
             const selected = character === c.id
             return (

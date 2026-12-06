@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, StateStorage, createJSONStorage } from 'zustand/middleware'
 
 type Mode = 'solo' | 'multi' | null
-type Character = 'cat' | 'hamster' | 'dog' | 'custom'
+type Character = 'cat' | 'hamster' | 'dog' | 'lesserPanda' | 'custom'
 export type Theme = 'system' | 'light' | 'dark'
 
 /** 'YYYY-MM-DD' (로컬 시간 기준) */
