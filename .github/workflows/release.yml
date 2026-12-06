@@ -61,7 +61,7 @@ jobs:
           # 키체인에서 인증서를 찾지 않음 (없으므로)
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: focuspot-${{ matrix.name }}
           if-no-files-found: error
@@ -81,7 +81,7 @@ jobs:
     permissions:
       contents: write # 릴리스를 만들 권한 (이 job 에만)
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: files
           merge-multiple: true
