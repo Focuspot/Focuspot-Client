@@ -90,7 +90,7 @@ function OverlayMain(): React.JSX.Element {
       </button>
 
       {/* 캐릭터 */}
-      <div className={`relative ${isRunning ? 'animate-bob' : ''}`}>
+      <div className="relative">
         <CharacterAvatar
           src={characterImage}
           paused={!isRunning}

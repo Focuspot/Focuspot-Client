@@ -23,10 +23,12 @@ describe('정지 이미지 (_rest / _end)', () => {
   it('파일이 있는 캐릭터는 _rest, _end 이미지를 찾는다', () => {
     expect(getCharacterStillImage('lesserPanda', null, 'rest')).toMatch(/lesserPanda_rest\.webp/)
     expect(getCharacterStillImage('lesserPanda', null, 'end')).toMatch(/lesserPanda_end\.webp/)
+    expect(getCharacterStillImage('hamster', null, 'rest')).toMatch(/hamster_rest\.webp/)
+    expect(getCharacterStillImage('hamster', null, 'end')).toMatch(/hamster_end\.webp/)
   })
   it('파일이 없는 캐릭터는 null (→ 움직이는 이미지를 멈춰서 대신)', () => {
-    expect(getCharacterStillImage('hamster', null, 'rest')).toBeNull()
-    expect(getCharacterStillImage('hamster', null, 'end')).toBeNull()
+    expect(getCharacterStillImage('dog', null, 'rest')).toBeNull()
+    expect(getCharacterStillImage('dog', null, 'end')).toBeNull()
   })
   it('직접 올린 이미지는 항상 null', () => {
     expect(getCharacterStillImage('lesserPanda', CUSTOM, 'rest')).toBeNull()
