@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store/useAppStore'
 import { formatTime, getCharacterImage, getCharacterStillImage } from '../characters'
-import { useStopwatch } from '../hooks/useStopwatch'
+import { runsUntil, useStopwatch } from '../hooks/useStopwatch'
 import CharacterAvatar from '../components/CharacterAvatar'
 import { cheerAt } from '../cheers'
 
@@ -37,7 +37,12 @@ function OverlayMain(): React.JSX.Element {
   // 진행 중 세션 저장 — 앱이 갑자기 꺼져도 다음 실행 때 기록되도록
   // 시작·일시정지 때 바로, 실행 중에는 5초마다, 창이 닫히기 직전에 한 번 더 저장
   useEffect(() => {
-    const save = (): void => window.focuspot.saveSession({ ...clock, lastSeenAt: Date.now() })
+    const save = (): void =>
+      window.focuspot.saveSession({
+        accumulatedMs: clock.accumulatedMs,
+        startedAt: clock.startedAt,
+        lastSeenAt: Date.now()
+      })
     save()
     const id = setInterval(save, 5000)
     window.addEventListener('beforeunload', save)
@@ -55,7 +60,7 @@ function OverlayMain(): React.JSX.Element {
 
   const handleFinish = (): void => {
     window.focuspot.saveSession(null)
-    finishSession(seconds)
+    finishSession(seconds, runsUntil(clock))
     navigate('/result')
   }
 

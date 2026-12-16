@@ -11,7 +11,17 @@ const initial = useAppStore.getState()
 
 beforeEach(() => {
   localStorage.clear()
-  useAppStore.setState({ ...initial, dailySeconds: {}, recoveredSeconds: null }, true)
+  useAppStore.setState(
+    {
+      ...initial,
+      dailySeconds: {},
+      recoveredSeconds: null,
+      badges: {},
+      newBadges: [],
+      sessions: []
+    },
+    true
+  )
   vi.useRealTimers()
 })
 
@@ -89,7 +99,90 @@ describe('finishSession / recoverSession (기록)', () => {
     useAppStore.getState().finishSession(10)
     const saved = JSON.parse(localStorage.getItem('focuspot')!).state
     expect(Object.keys(saved).sort()).toEqual(
-      ['character', 'customImage', 'dailySeconds', 'nickname', 'theme'].sort()
+      [
+        'badges',
+        'character',
+        'customImage',
+        'dailySeconds',
+        'nickname',
+        'recapSeen',
+        'sessions',
+        'theme'
+      ].sort()
     )
+  })
+})
+
+describe('배지 지급', () => {
+  it('조건을 채우면 새 배지를 받고, 결과 화면 알림은 이번 세션 것만', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 16, 12) })
+    useAppStore.getState().finishSession(30 * 60)
+    let s = useAppStore.getState()
+    expect(s.newBadges).toEqual(['firstFocus', 'session25'])
+    expect(s.badges).toEqual({ firstFocus: '2026-12-16', session25: '2026-12-16' })
+
+    // 이미 받은 배지는 다시 주지 않는다
+    useAppStore.getState().finishSession(30 * 60)
+    s = useAppStore.getState()
+    expect(s.newBadges).toEqual([])
+    expect(Object.keys(s.badges)).toEqual(['firstFocus', 'session25'])
+  })
+
+  it('하루 총합·누적·연속 일수는 기존 기록까지 포함해 판정한다', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 16, 12) })
+    useAppStore.setState({
+      dailySeconds: { '2026-12-14': 4 * 3600, '2026-12-15': 3 * 3600, '2026-12-16': 2.5 * 3600 }
+    })
+    useAppStore.getState().finishSession(30 * 60)
+    expect(useAppStore.getState().newBadges).toEqual([
+      'firstFocus',
+      'session25',
+      'day3h',
+      'streak3',
+      'total10h'
+    ])
+  })
+
+  it('복구한 세션도 배지를 주지만 결과 화면 알림은 남기지 않는다', () => {
+    const lastSeen = Date.now()
+    useAppStore.getState().recoverSession({
+      accumulatedMs: 0,
+      startedAt: lastSeen - 26 * 60_000,
+      lastSeenAt: lastSeen
+    })
+    const s = useAppStore.getState()
+    expect(Object.keys(s.badges)).toEqual(['firstFocus', 'session25'])
+    expect(s.newBadges).toEqual([])
+  })
+})
+
+describe('집중 기록 (돌아보기용)', () => {
+  it('끝낸 집중마다 구간·끝 시각·집중 초를 초 단위로 남긴다', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 16, 22, 0, 0) })
+    const t = Date.now()
+    useAppStore.getState().finishSession(1500, [
+      [t - 2_000_000, t - 1_200_000],
+      [t - 700_000, t]
+    ])
+    expect(useAppStore.getState().sessions).toEqual([
+      {
+        runs: [
+          [(t - 2_000_000) / 1000, (t - 1_200_000) / 1000],
+          [(t - 700_000) / 1000, t / 1000]
+        ],
+        end: t / 1000,
+        focus: 1500
+      }
+    ])
+  })
+
+  it('복구한 세션도 마지막으로 켜져 있던 시각에 끝난 한 구간으로 남긴다', () => {
+    const lastSeen = new Date(2026, 10, 28, 23, 0, 0).getTime()
+    useAppStore
+      .getState()
+      .recoverSession({ accumulatedMs: 0, startedAt: lastSeen - 40_000, lastSeenAt: lastSeen })
+    expect(useAppStore.getState().sessions).toEqual([
+      { runs: [[(lastSeen - 40_000) / 1000, lastSeen / 1000]], end: lastSeen / 1000, focus: 40 }
+    ])
   })
 })

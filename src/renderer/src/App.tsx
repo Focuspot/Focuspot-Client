@@ -5,6 +5,9 @@ import RoomScreen from './screens/RoomScreen'
 import ProfileSetup from './screens/ProfileSetup'
 import OverlayMain from './screens/OverlayMain'
 import ResultScreen from '@renderer/screens/ResultScreen'
+import BadgesScreen from './screens/BadgesScreen'
+import RecapScreen from './screens/RecapScreen'
+import RecapArchiveScreen from './screens/RecapArchiveScreen'
 import { useApplyTheme } from './hooks/useTheme'
 import { FEATURES } from './features'
 import { useAppStore } from './store/useAppStore'
@@ -38,6 +41,9 @@ function App(): React.JSX.Element {
         <Route path="/profile" element={<ProfileSetup />} />
         <Route path="/overlay" element={<OverlayMain />} />
         <Route path="/result" element={<ResultScreen />} />
+        <Route path="/badges" element={<BadgesScreen />} />
+        <Route path="/recaps" element={<RecapArchiveScreen />} />
+        <Route path="/recap/:period" element={<RecapScreen />} />
         {/* 개발 모드 전용: 오류 화면 확인용 (배포 앱에는 포함되지 않음) */}
         {import.meta.env.DEV && <Route path="/__crash" element={<CrashTest />} />}
         {/* 없는 주소는 시작 화면으로 */}

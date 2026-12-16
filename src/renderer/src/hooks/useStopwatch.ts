@@ -3,6 +3,15 @@ import { useCallback, useEffect, useState } from 'react'
 export interface Clock {
   accumulatedMs: number // 일시정지 전까지 쌓인 시간
   startedAt: number | null // 실행 중이면 마지막으로 시작한 시각
+  runs: Run[] // 일시정지로 끝난 집중 구간들 (기록·시간대 통계용)
+}
+
+/** 집중 구간 [시작 시각 ms, 끝 시각 ms] */
+export type Run = [number, number]
+
+/** 지금까지의 집중 구간 (실행 중이면 지금 시각까지 포함) */
+export function runsUntil(clock: Clock, now = Date.now()): Run[] {
+  return clock.startedAt !== null ? [...clock.runs, [clock.startedAt, now]] : clock.runs
 }
 
 interface Stopwatch {
@@ -21,7 +30,8 @@ interface Stopwatch {
 export function useStopwatch(autoStart = true): Stopwatch {
   const [clock, setClock] = useState<Clock>(() => ({
     accumulatedMs: 0,
-    startedAt: autoStart ? Date.now() : null
+    startedAt: autoStart ? Date.now() : null,
+    runs: []
   }))
   const [now, setNow] = useState(() => Date.now())
   const isRunning = clock.startedAt !== null
@@ -37,7 +47,11 @@ export function useStopwatch(autoStart = true): Stopwatch {
     setClock((c) =>
       c.startedAt === null
         ? c
-        : { accumulatedMs: c.accumulatedMs + (t - c.startedAt), startedAt: null }
+        : {
+            accumulatedMs: c.accumulatedMs + (t - c.startedAt),
+            startedAt: null,
+            runs: [...c.runs, [c.startedAt, t]]
+          }
     )
     setNow(t)
   }, [])
@@ -47,7 +61,11 @@ export function useStopwatch(autoStart = true): Stopwatch {
     setClock((c) =>
       c.startedAt === null
         ? { ...c, startedAt: t }
-        : { accumulatedMs: c.accumulatedMs + (t - c.startedAt), startedAt: null }
+        : {
+            accumulatedMs: c.accumulatedMs + (t - c.startedAt),
+            startedAt: null,
+            runs: [...c.runs, [c.startedAt, t]]
+          }
     )
     setNow(t)
   }, [])

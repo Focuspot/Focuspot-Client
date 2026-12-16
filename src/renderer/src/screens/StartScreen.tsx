@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAppStore } from '../store/useAppStore'
+import { monthKey, useAppStore } from '../store/useAppStore'
+import { pendingRecaps } from '../recap'
 import DraggableLayout from '../components/DraggableLayout'
 import ExitButton from '../components/ExitButton'
 import Logo, { Wordmark } from '../components/Logo'
@@ -13,6 +15,19 @@ function StartScreen(): React.JSX.Element {
   const recoveredSeconds = useAppStore((state) => state.recoveredSeconds)
   const dismissRecovered = useAppStore((state) => state.dismissRecovered)
 
+  // 새 달·새해 첫 실행: 지난달(·지난해) 돌아보기를 한 번 띄운다
+  useEffect(() => {
+    const { dailySeconds, recapSeen, markRecapSeen } = useAppStore.getState()
+    const now = new Date()
+    const pending = pendingRecaps(dailySeconds, recapSeen, now)
+    if (pending.length === 0) return
+    markRecapSeen({
+      month: monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      year: now.getFullYear() - 1
+    })
+    navigate(`/recap/${pending[0]}`, { state: { queue: pending.slice(1) } })
+  }, [navigate])
+
   const handleSolo = (): void => {
     setMode('solo')
     navigate('/profile')
@@ -25,6 +40,22 @@ function StartScreen(): React.JSX.Element {
 
   return (
     <DraggableLayout className="relative px-8 pb-6">
+      <button
+        onClick={() => navigate('/badges')}
+        title="내 배지"
+        aria-label="내 배지"
+        className="absolute left-5 top-0 flex h-9 w-9 items-center justify-center rounded-full border border-cream-300 bg-surface text-base shadow-card transition hover:scale-105"
+      >
+        🏅
+      </button>
+      <button
+        onClick={() => navigate('/recaps')}
+        title="돌아보기"
+        aria-label="돌아보기"
+        className="absolute left-16 top-0 flex h-9 w-9 items-center justify-center rounded-full border border-cream-300 bg-surface text-base shadow-card transition hover:scale-105"
+      >
+        🗓️
+      </button>
       <ThemeToggle className="absolute right-5 top-0" />
       <div className="flex flex-1 flex-col items-center justify-center">
         <div className="relative mb-5">

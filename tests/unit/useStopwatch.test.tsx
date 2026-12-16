@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useStopwatch } from '../../src/renderer/src/hooks/useStopwatch'
+import { runsUntil, useStopwatch } from '../../src/renderer/src/hooks/useStopwatch'
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 10, 30, 10, 0, 0) })
@@ -45,7 +45,22 @@ describe('useStopwatch (시작 시각 기준 타이머)', () => {
     act(() => vi.advanceTimersByTime(3_000))
     expect(result.current.clock).toBe(first)
     act(() => result.current.pause())
-    expect(result.current.clock).toEqual({ accumulatedMs: 3_000, startedAt: null })
+    expect(result.current.clock).toMatchObject({ accumulatedMs: 3_000, startedAt: null })
+  })
+
+  it('일시정지할 때마다 집중 구간을 남기고, runsUntil 은 진행 중 구간까지 포함', () => {
+    const { result } = renderHook(() => useStopwatch())
+    const t0 = Date.now()
+    act(() => vi.advanceTimersByTime(2_000))
+    act(() => result.current.toggle()) // 일시정지
+    act(() => vi.advanceTimersByTime(5_000))
+    act(() => result.current.toggle()) // 재개
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(result.current.clock.runs).toEqual([[t0, t0 + 2_000]])
+    expect(runsUntil(result.current.clock, t0 + 8_000)).toEqual([
+      [t0, t0 + 2_000],
+      [t0 + 7_000, t0 + 8_000]
+    ])
   })
 
   it('autoStart=false 면 멈춘 상태로 시작', () => {
