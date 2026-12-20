@@ -70,6 +70,7 @@ interface AppState {
   recoveredSeconds: number | null // 이번 실행에서 복구해 기록한 시간 (알림용, 저장 안 함)
   badges: Record<string, string> // 받은 배지 id → 받은 날짜(YYYY-MM-DD)
   newBadges: string[] // 방금 끝난 세션에서 새로 받은 배지 (결과 화면 알림용, 저장 안 함)
+  celebrating: boolean // 새 배지 축하 팝업을 띄울 차례인지 (한 번 닫으면 false, 저장 안 함)
   sessions: SessionRecord[] // 집중 한 번 한 번의 기록 (돌아보기용)
   recapSeen: RecapSeen
 
@@ -84,6 +85,7 @@ interface AppState {
   recoverSession: (session: ActiveSession) => void
   dismissRecovered: () => void
   markRecapSeen: (seen: Partial<RecapSeen>) => void
+  dismissCelebration: () => void
 }
 
 /** dailySeconds 의 해당 날짜에 seconds 를 더한 새 객체 */
@@ -173,6 +175,7 @@ export const useAppStore = create<AppState>()(
       recoveredSeconds: null,
       badges: {},
       newBadges: [],
+      celebrating: false,
       sessions: [],
       recapSeen: initialRecapSeen(),
 
@@ -187,11 +190,13 @@ export const useAppStore = create<AppState>()(
           const now = Date.now()
           const dailySeconds = addSeconds(state.dailySeconds, seconds)
           const record = toRecord(seconds, runs ?? [[now - seconds * 1000, now]], now)
+          const awarded = awardBadges(state.badges, dailySeconds, seconds)
           return {
             totalSeconds: seconds,
             dailySeconds,
             sessions: [...state.sessions, record],
-            ...awardBadges(state.badges, dailySeconds, seconds)
+            ...awarded,
+            celebrating: awarded.newBadges.length > 0
           }
         }),
       // 지난 실행에서 끝내지 못한 세션을 마지막으로 살아 있던 날짜에 기록
@@ -214,12 +219,13 @@ export const useAppStore = create<AppState>()(
           }
         }),
       dismissRecovered: () => set({ recoveredSeconds: null }),
+      dismissCelebration: () => set({ celebrating: false }),
       markRecapSeen: (seen) => set((state) => ({ recapSeen: { ...state.recapSeen, ...seen } }))
     }),
     {
       name: STORAGE_KEY,
       storage: createJSONStorage(() => safeStorage),
-      // 화면 상태(mode, roomCode, totalSeconds, recoveredSeconds, newBadges)는 저장하지 않음
+      // 화면 상태(mode, roomCode, totalSeconds, recoveredSeconds, newBadges, celebrating)는 저장하지 않음
       partialize: (state) => ({
         nickname: state.nickname,
         character: state.character,

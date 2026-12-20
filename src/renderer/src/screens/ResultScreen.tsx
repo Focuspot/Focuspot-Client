@@ -4,6 +4,7 @@ import DraggableLayout from '../components/DraggableLayout'
 import ExitButton from '../components/ExitButton'
 import CharacterAvatar from '../components/CharacterAvatar'
 import { BADGES, getBadge } from '../badges'
+import BadgeCelebration from '../components/BadgeCelebration'
 import {
   formatDuration,
   formatTime,
@@ -40,6 +41,8 @@ function ResultScreen(): React.JSX.Element {
   const dailySeconds = useAppStore((state) => state.dailySeconds)
   const badges = useAppStore((state) => state.badges)
   const newBadges = useAppStore((state) => state.newBadges)
+  const celebrating = useAppStore((state) => state.celebrating)
+  const dismissCelebration = useAppStore((state) => state.dismissCelebration)
 
   const todaySeconds = dailySeconds[todayKey()] ?? 0
   const streak = getStreak(dailySeconds)
@@ -141,6 +144,11 @@ function ResultScreen(): React.JSX.Element {
         </button>
         <ExitButton />
       </div>
+
+      {/* 새 배지 축하: 한 번 닫으면 배지 화면에 다녀와도 다시 뜨지 않는다 */}
+      {celebrating && newBadgeList.length > 0 && (
+        <BadgeCelebration badges={newBadgeList} onClose={dismissCelebration} />
+      )}
     </DraggableLayout>
   )
 }

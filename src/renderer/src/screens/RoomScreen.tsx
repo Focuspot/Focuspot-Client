@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store/useAppStore'
 import DraggableLayout from '../components/DraggableLayout'
 import BackButton from '../components/BackButton'
+import { isKey } from '../utils/keyboard'
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -100,7 +101,7 @@ function RoomScreen(): React.JSX.Element {
                   .slice(0, 6)
               )
             }
-            onKeyDown={(e) => e.key === 'Enter' && handleJoin()}
+            onKeyDown={(e) => isKey(e, 'Enter') && handleJoin()}
             placeholder="ABC123"
             autoFocus
             className="field py-5 text-center font-mono text-2xl font-bold tracking-[0.3em] placeholder:font-normal placeholder:text-cream-300"

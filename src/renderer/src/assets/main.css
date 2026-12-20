@@ -38,6 +38,55 @@
   --animate-bob: bob 3.2s ease-in-out infinite;
   --animate-pulse-dot: pulseDot 1.6s ease-in-out infinite;
   --animate-zz: zz 2.4s ease-in-out infinite;
+  --animate-badge-pop: badgePop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-badge-ring: badgeRing 0.9s ease-out both;
+  --animate-confetti: confetti 2.4s cubic-bezier(0.25, 0.6, 0.4, 1) both;
+  --animate-fade-in: fadeIn 0.2s ease-out both;
+}
+
+/* 배지 축하: 배지가 튀어나오고, 빛 고리가 퍼지고, 색종이가 떨어진다 (한 번만) */
+@keyframes badgePop {
+  0% {
+    transform: scale(0) rotate(-20deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15) rotate(6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes badgeRing {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* --x: 옆으로 흩어지는 거리, --r: 회전 (조각마다 다르게) */
+@keyframes confetti {
+  0% {
+    transform: translate(0, 0) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x), 700px) rotate(var(--r));
+    opacity: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes bob {

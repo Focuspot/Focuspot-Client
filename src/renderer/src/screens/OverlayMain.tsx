@@ -5,6 +5,8 @@ import { formatTime, getCharacterImage, getCharacterStillImage } from '../charac
 import { runsUntil, useStopwatch } from '../hooks/useStopwatch'
 import CharacterAvatar from '../components/CharacterAvatar'
 import { cheerAt } from '../cheers'
+import { useBadgeAnnouncements } from '../hooks/useBadgeAnnouncements'
+import { isKey } from '../utils/keyboard'
 
 function OverlayMain(): React.JSX.Element {
   const navigate = useNavigate()
@@ -20,6 +22,9 @@ function OverlayMain(): React.JSX.Element {
 
   const characterImage = getCharacterImage(character, customImage)
   const restImage = getCharacterStillImage(character, customImage, 'rest')
+
+  // 집중 중 배지 조건을 채우면 5초간 말풍선으로 알림 (내가 쓴 말보다도 우선, 끝나면 원래대로)
+  const announcing = useBadgeAnnouncements(seconds)
 
   // 말풍선: 내가 쓴 말이 항상 우선. 없으면 쉬는 중 안내 → 시간대별 응원 → "+ 한마디"
   const autoBubble = bubble ? null : !isRunning ? '잠깐 쉬는 중 ☕' : cheerAt(seconds)
@@ -66,33 +71,46 @@ function OverlayMain(): React.JSX.Element {
 
   return (
     <div className="drag relative flex h-screen select-none flex-col items-center justify-center text-ink">
-      {/* 말풍선 */}
-      <button
-        className="no-drag mb-2 max-w-[150px]"
-        onClick={() => {
-          setBubbleInput(bubble)
-          setShowInput(true)
-        }}
-      >
-        {bubble ? (
-          <div className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float">
-            <span className="line-clamp-2 break-all">{bubble}</span>
-            <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
-          </div>
-        ) : autoBubble ? (
-          <div
-            role="status"
-            className="relative rounded-2xl bg-sage-light px-3 py-1.5 text-[11px] font-semibold leading-snug text-sage-dark shadow-float"
-          >
-            <span className="line-clamp-2 break-all">{autoBubble}</span>
-            <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-sage-light" />
-          </div>
-        ) : (
-          <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur-sm transition hover:bg-surface">
-            + 한마디
-          </div>
-        )}
-      </button>
+      {/* 말풍선: 두 줄 말풍선 높이만큼 자리를 고정하고 아래에 붙여,
+          말풍선이 없거나 한 줄·두 줄이어도 캐릭터 위치가 바뀌지 않게 한다 */}
+      <div className="flex h-[51px] items-end justify-center">
+        <button
+          className="no-drag mb-2 max-w-[140px]"
+          onClick={() => {
+            setBubbleInput(bubble)
+            setShowInput(true)
+          }}
+        >
+          {announcing ? (
+            <div
+              role="status"
+              className="relative animate-badge-pop rounded-2xl bg-clay-light px-3 py-1.5 text-[11px] font-bold leading-snug text-clay-dark shadow-float motion-reduce:animate-none"
+            >
+              <span className="line-clamp-2 break-all">
+                {announcing.emoji} {announcing.label} 달성!
+              </span>
+              <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-clay-light" />
+            </div>
+          ) : bubble ? (
+            <div className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float">
+              <span className="line-clamp-2 break-all">{bubble}</span>
+              <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
+            </div>
+          ) : autoBubble ? (
+            <div
+              role="status"
+              className="relative rounded-2xl bg-sage-light px-3 py-1.5 text-[11px] font-semibold leading-snug text-sage-dark shadow-float"
+            >
+              <span className="line-clamp-2 break-all">{autoBubble}</span>
+              <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-sage-light" />
+            </div>
+          ) : (
+            <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur-sm transition hover:bg-surface">
+              + 한마디
+            </div>
+          )}
+        </button>
+      </div>
 
       {/* 캐릭터 */}
       <div className="relative">
@@ -160,8 +178,8 @@ function OverlayMain(): React.JSX.Element {
               value={bubbleInput}
               onChange={(e) => setBubbleInput(e.target.value.slice(0, 30))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleBubbleSubmit()
-                if (e.key === 'Escape') setShowInput(false)
+                if (isKey(e, 'Enter')) handleBubbleSubmit()
+                if (isKey(e, 'Escape')) setShowInput(false)
               }}
               placeholder="지금 뭐 하고 있나요?"
               autoFocus

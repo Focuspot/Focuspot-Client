@@ -120,11 +120,15 @@ describe('배지 지급', () => {
     let s = useAppStore.getState()
     expect(s.newBadges).toEqual(['firstFocus', 'session25'])
     expect(s.badges).toEqual({ firstFocus: '2026-12-16', session25: '2026-12-16' })
+    expect(s.celebrating).toBe(true)
+    s.dismissCelebration()
+    expect(useAppStore.getState().celebrating).toBe(false)
 
     // 이미 받은 배지는 다시 주지 않는다
     useAppStore.getState().finishSession(30 * 60)
     s = useAppStore.getState()
     expect(s.newBadges).toEqual([])
+    expect(s.celebrating).toBe(false)
     expect(Object.keys(s.badges)).toEqual(['firstFocus', 'session25'])
   })
 

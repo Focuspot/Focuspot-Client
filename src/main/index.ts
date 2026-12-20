@@ -91,7 +91,9 @@ type WindowMode = 'setup' | 'overlay'
 
 const SIZES: Record<WindowMode, { width: number; height: number }> = {
   setup: { width: 420, height: 680 },
-  overlay: { width: 180, height: 240 }
+  // 내용(말풍선 최대 140px·두 줄 + 캐릭터 + 닉네임 + 타이머)과 그림자가 겨우 들어가는 크기.
+  // 투명한 부분도 아래 앱 클릭을 막으므로 넉넉하게 잡지 않는다
+  overlay: { width: 164, height: 212 }
 }
 
 const statePath = (): string => join(app.getPath('userData'), 'window-state.json')
