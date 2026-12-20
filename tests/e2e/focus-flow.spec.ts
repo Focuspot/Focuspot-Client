@@ -32,7 +32,7 @@ test('혼자 집중하기: 프로필 → 오버레이 → 일시정지/재개 �
   expect(await windowSize(app)).toEqual([420, 680])
 
   await startFocus(page, '포커팟')
-  await expect.poll(() => windowSize(app)).toEqual([180, 240])
+  await expect.poll(() => windowSize(app)).toEqual([164, 212])
   await expect(page.getByText('포커팟')).toBeVisible()
 
   // 일시정지: 쉬는 중 말풍선 + zZ + 타이머 멈춤
@@ -73,4 +73,33 @@ test('설정은 다시 켜도 유지된다 (닉네임·캐릭터·테마)', asyn
   await ctx.page.getByText('혼자 집중하기').click()
   await expect(ctx.page.getByPlaceholder('어떻게 불러드릴까요?')).toHaveValue('기억해줘')
   await expect(ctx.page.locator('button:has-text("강아지")')).toHaveClass(/border-clay/)
+})
+
+test('오버레이: 말풍선이 없거나 길어도 캐릭터 위치는 그대로', async () => {
+  const { page } = ctx
+  await startFocus(page)
+  const avatar = page.locator('img').first()
+  const top = async (): Promise<number> => (await avatar.boundingBox())!.y
+
+  const base = await top() // 응원 말풍선 / + 한마디
+
+  await page.locator('button.mb-2').click()
+  await page
+    .getByPlaceholder('지금 뭐 하고 있나요?')
+    .fill('가나다라마바사아자차카타파하가나다라마바사아자차카타파하')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/^가나다라/)).toBeVisible()
+  expect(await top()).toBe(base) // 두 줄 말풍선
+
+  await page.locator('button.mb-2').click()
+  await page.getByPlaceholder('지금 뭐 하고 있나요?').fill('짧게')
+  await page.keyboard.press('Enter')
+  expect(await top()).toBe(base) // 한 줄 말풍선
+
+  await page.locator('button.mb-2').click()
+  await page.getByPlaceholder('지금 뭐 하고 있나요?').fill('')
+  await page.keyboard.press('Enter')
+  await page.getByTitle('일시정지').click()
+  await expect(page.getByText('잠깐 쉬는 중 ☕')).toBeVisible()
+  expect(await top()).toBe(base) // 쉬는 중 안내
 })

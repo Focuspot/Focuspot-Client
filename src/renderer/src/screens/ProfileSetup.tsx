@@ -10,6 +10,7 @@ import {
   formatBytes,
   processCharacterImage
 } from '../utils/imageUpload'
+import { isKey } from '../utils/keyboard'
 
 function ProfileSetup(): React.JSX.Element {
   const navigate = useNavigate()
@@ -73,7 +74,7 @@ function ProfileSetup(): React.JSX.Element {
           <input
             value={nickname}
             onChange={(e) => setNickname(e.target.value.slice(0, 10))}
-            onKeyDown={(e) => e.key === 'Enter' && canStart && navigate('/overlay')}
+            onKeyDown={(e) => isKey(e, 'Enter') && canStart && navigate('/overlay')}
             placeholder="어떻게 불러드릴까요?"
             className="field pr-14"
           />
