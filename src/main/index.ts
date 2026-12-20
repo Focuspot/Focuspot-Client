@@ -127,6 +127,22 @@ function defaultPosition(mode: WindowMode): Point {
   return defaultPositionIn(screen.getPrimaryDisplay().workArea, SIZES[mode], mode === 'overlay')
 }
 
+/**
+ * 오버레이일 때만 항상 위에 띄운다.
+ * 'screen-saver' 단계로 올리고 모든 데스크톱 공간·전체화면 앱 위에도 보이게 한다
+ * (기본 단계는 맥 전체화면 앱이나 다른 공간으로 넘어가면 따라오지 않음).
+ * setVisibleOnAllWorkspaces 는 윈도우에서는 아무 일도 하지 않는다.
+ */
+function applyOverlayLayer(win: BrowserWindow, overlay: boolean): void {
+  if (overlay) {
+    win.setAlwaysOnTop(true, 'screen-saver')
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  } else {
+    win.setVisibleOnAllWorkspaces(false)
+    win.setAlwaysOnTop(false)
+  }
+}
+
 function createWindow(): void {
   const positions = loadPositions()
   let mode: WindowMode = 'setup'
@@ -140,7 +156,8 @@ function createWindow(): void {
   const mainWindow = new BrowserWindow({
     ...SIZES.setup,
     ...setupPos,
-    alwaysOnTop: true,
+    // 프로필·결과 같은 큰 창은 다른 앱 위를 계속 덮지 않는다 (항상 위는 오버레이일 때만)
+    alwaysOnTop: false,
     transparent: true,
     frame: false,
     resizable: false,
@@ -163,6 +180,7 @@ function createWindow(): void {
     if (mode === next) return
     mode = next
     mainWindow.setBounds({ ...SIZES[next], ...positionFor(next) })
+    applyOverlayLayer(mainWindow, next === 'overlay')
   }
 
   // 사용자가 창을 옮기면 모드별로 위치 저장
@@ -206,7 +224,26 @@ function createWindow(): void {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
+// ── 중복 실행 막기 ────────────────────────────────────────
+// 두 번째로 켠 앱은 바로 닫고, 이미 떠 있는 창을 앞으로 보여 준다.
+// (두 개가 뜨면 둘 다 active-session.json 에 진행 상태를 덮어써 기록이 틀어짐)
+// 잠금은 사용자 데이터 폴더 기준이라 테스트처럼 폴더를 따로 쓰면 각각 실행된다.
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
+}
+
 app.whenReady().then(() => {
+  if (!gotLock) return
+
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.focuspot.app')
 
