@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store/useAppStore'
 import { formatTime, getCharacterImage, getCharacterStillImage } from '../characters'
@@ -7,6 +7,19 @@ import CharacterAvatar from '../components/CharacterAvatar'
 import { cheerAt } from '../cheers'
 import { useBadgeAnnouncements } from '../hooks/useBadgeAnnouncements'
 import { isKey } from '../utils/keyboard'
+import { parseAiQuestion } from '../utils/aiQuestion'
+
+/** AI 답을 말풍선에 보여 주는 시간 */
+const AI_ANSWER_MS = 15_000
+
+/** AI 답을 못 받았을 때 말풍선 문구 */
+const AI_FAILED = {
+  'no-model': 'AI 모델이 아직 없어요',
+  busy: '아직 생각 중이야',
+  error: '지금은 답하기 어려워'
+} as const
+
+type AiBubble = { status: 'thinking' } | { status: 'answer'; text: string }
 
 function OverlayMain(): React.JSX.Element {
   const navigate = useNavigate()
@@ -19,6 +32,10 @@ function OverlayMain(): React.JSX.Element {
   const [bubble, setBubble] = useState('')
   const [showInput, setShowInput] = useState(false)
   const [bubbleInput, setBubbleInput] = useState('')
+  // AI 공부 친구: 말풍선에 "?"로 시작해 쓰면 질문, 답은 말풍선으로 잠깐 보여 줌
+  const [ai, setAi] = useState<AiBubble | null>(null)
+  const aiTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mounted = useRef(true)
 
   const characterImage = getCharacterImage(character, customImage)
   const restImage = getCharacterStillImage(character, customImage, 'rest')
@@ -28,6 +45,14 @@ function OverlayMain(): React.JSX.Element {
 
   // 말풍선: 내가 쓴 말이 항상 우선. 없으면 쉬는 중 안내 → 시간대별 응원 → "+ 한마디"
   const autoBubble = bubble ? null : !isRunning ? '잠깐 쉬는 중 ☕' : cheerAt(seconds)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (aiTimer.current) clearTimeout(aiTimer.current)
+    }
+  }, [])
 
   useEffect(() => {
     window.focuspot.enterOverlay()
@@ -57,10 +82,25 @@ function OverlayMain(): React.JSX.Element {
     }
   }, [clock])
 
+  const askAi = async (question: string): Promise<void> => {
+    if (aiTimer.current) clearTimeout(aiTimer.current)
+    setAi({ status: 'thinking' })
+    const result = await window.focuspot.askAi(question)
+    if (!mounted.current) return
+    setAi({ status: 'answer', text: result.ok ? result.answer : AI_FAILED[result.reason] })
+    aiTimer.current = setTimeout(() => setAi(null), AI_ANSWER_MS)
+  }
+
   const handleBubbleSubmit = (): void => {
-    setBubble(bubbleInput.trim())
+    const question = parseAiQuestion(bubbleInput)
     setShowInput(false)
     setBubbleInput('')
+    // "?"로 시작하면 내 말풍선은 그대로 두고 AI에게 질문 (생각 중에는 새 질문을 받지 않음)
+    if (question !== null) {
+      if (question && ai?.status !== 'thinking') void askAi(question)
+      return
+    }
+    setBubble(bubbleInput.trim())
   }
 
   const handleFinish = (): void => {
@@ -77,6 +117,11 @@ function OverlayMain(): React.JSX.Element {
         <button
           className="no-drag mb-2 max-w-[140px]"
           onClick={() => {
+            // AI 답이 떠 있으면 닫고 입력창을 연다
+            if (ai?.status === 'answer') {
+              if (aiTimer.current) clearTimeout(aiTimer.current)
+              setAi(null)
+            }
             setBubbleInput(bubble)
             setShowInput(true)
           }}
@@ -90,6 +135,24 @@ function OverlayMain(): React.JSX.Element {
                 {announcing.emoji} {announcing.label} 달성!
               </span>
               <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-clay-light" />
+            </div>
+          ) : ai ? (
+            <div
+              role="status"
+              aria-label={ai.status === 'thinking' ? 'AI가 생각 중' : 'AI 답'}
+              className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float ring-1 ring-clay/50"
+            >
+              <span
+                // 답은 문장이라 단어 단위로 줄바꿈 (너무 긴 단어만 글자 단위로)
+                className={`line-clamp-2 break-keep [overflow-wrap:anywhere] ${
+                  ai.status === 'thinking'
+                    ? 'animate-pulse text-ink-muted motion-reduce:animate-none'
+                    : ''
+                }`}
+              >
+                {ai.status === 'thinking' ? '생각 중…' : ai.text}
+              </span>
+              <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
             </div>
           ) : bubble ? (
             <div className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float">
@@ -183,8 +246,9 @@ function OverlayMain(): React.JSX.Element {
               }}
               placeholder="지금 뭐 하고 있나요?"
               autoFocus
-              className="mb-2 w-full rounded-xl border border-cream-300 bg-surface px-2.5 py-1.5 text-[11px] text-ink outline-hidden focus:border-clay"
+              className="mb-1 w-full rounded-xl border border-cream-300 bg-surface px-2.5 py-1.5 text-[11px] text-ink outline-hidden focus:border-clay"
             />
+            <p className="mb-1.5 px-1 text-[9px] text-ink-muted">?로 시작하면 AI에게 질문해요</p>
             <div className="flex gap-1.5">
               <button
                 onClick={() => setShowInput(false)}

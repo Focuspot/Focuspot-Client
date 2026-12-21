@@ -1,0 +1,109 @@
+// AI 공부 친구 — 메인 프로세스 쪽 관리
+//
+// 평소에는 모델이 꺼져 있다 (자원 0). 질문이 오면 워커 프로세스를 띄워 모델을 불러오고,
+// 마지막 질문 후 IDLE_MS 동안 조용하면 워커를 종료해 메모리를 완전히 돌려준다.
+
+import { app, utilityProcess, type UtilityProcess } from 'electron'
+import { existsSync } from 'fs'
+import { homedir } from 'os'
+import { join } from 'path'
+import type { AskRequest, AskResponse } from './worker'
+import { fitAnswer } from './text'
+
+/** 마지막 질문 후 이만큼 조용하면 모델을 내린다 */
+const IDLE_MS = 3 * 60 * 1000
+/** 모델 불러오기 + 답 만들기 제한 시간 (느린 PC에서 처음 불러올 때 여유 있게) */
+const TIMEOUT_MS = 60 * 1000
+
+const MODEL_FILE = 'kakaocorp.kanana-1.5-2.1b-instruct-2505.Q4_K_M.gguf'
+
+/** 화면에 돌려주는 결과 */
+export type AiResult =
+  { ok: true; answer: string } | { ok: false; reason: 'no-model' | 'busy' | 'error' }
+
+/**
+ * 모델 파일 위치. 아직 내려받기 기능이 없어 개발용 위치를 쓴다.
+ * - FOCUSPOT_LLM_MODEL 환경 변수가 있으면 그 파일
+ * - 없으면 사용자 데이터 폴더의 models/ → ~/focuspot-models/ 순서로 찾음
+ */
+function findModel(): string | null {
+  const candidates = [
+    process.env['FOCUSPOT_LLM_MODEL'],
+    join(app.getPath('userData'), 'models', MODEL_FILE),
+    join(homedir(), 'focuspot-models', MODEL_FILE)
+  ]
+  return candidates.find((p): p is string => !!p && existsSync(p)) ?? null
+}
+
+let worker: UtilityProcess | null = null
+let idleTimer: ReturnType<typeof setTimeout> | null = null
+let busy = false
+let nextId = 1
+
+function stopWorker(): void {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = null
+  worker?.kill()
+  worker = null
+}
+
+function startWorker(): UtilityProcess {
+  const child = utilityProcess.fork(join(__dirname, 'aiWorker.js'), [], {
+    serviceName: 'focusPot AI'
+  })
+  child.on('exit', () => {
+    if (worker === child) worker = null
+  })
+  return child
+}
+
+/** 질문 하나에 답한다. 한 번에 하나만 처리 (작은 PC에서 두 개를 동시에 돌리면 둘 다 느려짐) */
+export async function askAi(question: string): Promise<AiResult> {
+  const modelPath = findModel()
+  if (!modelPath) return { ok: false, reason: 'no-model' }
+  if (busy) return { ok: false, reason: 'busy' }
+  busy = true
+  if (idleTimer) clearTimeout(idleTimer)
+
+  const child = worker ?? (worker = startWorker())
+  const id = nextId++
+  try {
+    const response = await new Promise<AskResponse>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        cleanup()
+        reject(new Error('timeout'))
+      }, TIMEOUT_MS)
+      const onMessage = (message: AskResponse): void => {
+        if (message?.id !== id) return
+        cleanup()
+        resolve(message)
+      }
+      const onExit = (): void => {
+        cleanup()
+        reject(new Error('worker exited'))
+      }
+      const cleanup = (): void => {
+        clearTimeout(timer)
+        child.off('message', onMessage)
+        child.off('exit', onExit)
+      }
+      child.on('message', onMessage)
+      child.on('exit', onExit)
+      child.postMessage({ id, modelPath, question } satisfies AskRequest)
+    })
+    if (!response.ok) return { ok: false, reason: 'error' }
+    const answer = fitAnswer(response.answer)
+    return answer ? { ok: true, answer } : { ok: false, reason: 'error' }
+  } catch {
+    stopWorker() // 멈췄거나 죽은 워커는 버리고 다음 질문 때 새로 띄움
+    return { ok: false, reason: 'error' }
+  } finally {
+    busy = false
+    if (worker) idleTimer = setTimeout(stopWorker, IDLE_MS)
+  }
+}
+
+/** 앱 종료 때 워커도 정리 */
+export function shutdownAi(): void {
+  stopWorker()
+}

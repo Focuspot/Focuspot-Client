@@ -16,6 +16,8 @@ import icon from '../../resources/icon.png?asset'
 import { isSafeExternalUrl, matchesAppUrl } from './guards'
 import { sanitizeSession } from './session'
 import { defaultPositionIn, isPositionVisible, type Point } from './windowPosition'
+import { askAi, shutdownAi } from './ai'
+import { sanitizeQuestion } from './ai/text'
 
 // ── 앱 화면 외 접근 차단 ──────────────────────────────────
 // 앱 창에는 focusPot 화면만 열리도록 한다. (링크·HTML 파일을 끌어다 놓거나,
@@ -84,6 +86,18 @@ function registerSessionHandlers(): void {
       return null
     }
   })
+}
+
+// ── AI 공부 친구 ──────────────────────────────────────────
+// 말풍선에 "?"로 시작해 쓰면 질문이 여기로 온다. 모델은 별도 프로세스에서 필요할 때만 켜진다 (./ai).
+function registerAiHandlers(): void {
+  ipcMain.handle('ai:ask', async (event, value: unknown) => {
+    if (!isAppUrl(event.senderFrame?.url ?? '')) return { ok: false, reason: 'error' }
+    const question = sanitizeQuestion(value)
+    if (!question) return { ok: false, reason: 'error' }
+    return askAi(question)
+  })
+  app.on('will-quit', shutdownAi)
 }
 
 // ── 창 위치 기억 ──────────────────────────────────────────
@@ -255,6 +269,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_, permission) => allowed.has(permission))
 
   registerSessionHandlers()
+  registerAiHandlers()
 
   // 개발 모드(npm run dev)에서도 Dock에 focusPot 아이콘 표시 (빌드된 앱은 build/icon.icns 사용)
   if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)

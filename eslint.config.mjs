@@ -6,7 +6,8 @@ import eslintPluginReactHooks from 'eslint-plugin-react-hooks'
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 
 export default defineConfig(
-  { ignores: ['**/node_modules', '**/dist', '**/out'] },
+  // experiments/: 앱과 분리된 시험판(AI 모델 측정 등) — 앱 코드 규칙을 적용하지 않음
+  { ignores: ['**/node_modules', '**/dist', '**/out', 'experiments/**'] },
   tseslint.configs.recommended,
   eslintPluginReact.configs.flat.recommended,
   eslintPluginReact.configs.flat['jsx-runtime'],

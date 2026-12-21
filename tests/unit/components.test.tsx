@@ -17,7 +17,8 @@ function mockFocuspot(): { exitOverlay: ReturnType<typeof vi.fn>; quit: ReturnTy
     quit: vi.fn(),
     saveSession: vi.fn(),
     takeSession: vi.fn(async () => null),
-    onSystemPause: vi.fn(() => () => {})
+    onSystemPause: vi.fn(() => () => {}),
+    askAi: vi.fn(async () => ({ ok: false as const, reason: 'no-model' as const }))
   }
   window.focuspot = api
   return api

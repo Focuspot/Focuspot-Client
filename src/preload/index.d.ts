@@ -5,6 +5,10 @@ export interface ActiveSession {
   lastSeenAt: number // 마지막으로 앱이 살아 있던 시각 (5초마다 갱신)
 }
 
+/** AI 공부 친구 답 (실패 이유: 모델 파일 없음 / 다른 질문 처리 중 / 그 밖의 오류) */
+export type AiResult =
+  { ok: true; answer: string } | { ok: false; reason: 'no-model' | 'busy' | 'error' }
+
 /** preload 가 화면에 열어주는 기능 (src/preload/index.ts 와 같아야 함) */
 export interface FocusPotAPI {
   enterOverlay(): void
@@ -12,6 +16,7 @@ export interface FocusPotAPI {
   quit(): void
   saveSession(session: ActiveSession | null): void
   takeSession(): Promise<ActiveSession | null>
+  askAi(question: string): Promise<AiResult>
   onSystemPause(callback: () => void): () => void
 }
 
