@@ -11,11 +11,13 @@ export interface Launched {
 
 /** 새 데이터 폴더(또는 지정한 폴더)로 앱 실행 — 실제 사용자 기록은 건드리지 않음 */
 export async function launchApp(
-  userData = mkdtempSync(join(tmpdir(), 'focuspot-e2e-'))
+  userData = mkdtempSync(join(tmpdir(), 'focuspot-e2e-')),
+  env: Record<string, string> = {}
 ): Promise<Launched> {
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
-    cwd: join(__dirname, '..', '..')
+    cwd: join(__dirname, '..', '..'),
+    env: { ...(process.env as Record<string, string>), ...env }
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')

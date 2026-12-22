@@ -12,12 +12,19 @@ const hasModel = existsSync(
 
 let ctx: Launched
 test.beforeEach(async () => {
-  ctx = await launchApp()
+  // 모델을 내리는 시간을 3분 → 3초로 줄여서 확인
+  ctx = await launchApp(undefined, { FOCUSPOT_AI_IDLE_MS: '3000' })
 })
 test.afterEach(async () => {
   await ctx.app.close().catch(() => {})
   removeUserData(ctx.userData)
 })
+
+/** 지금 떠 있는 AI 프로세스 수 */
+async function aiProcessCount(): Promise<number> {
+  const metrics = await ctx.app.evaluate(({ app }) => app.getAppMetrics())
+  return metrics.filter((m) => m.serviceName === 'focusPot AI' || m.name === 'focusPot AI').length
+}
 
 test('말풍선에 ?로 시작해 쓰면 AI 답이 말풍선에 뜬다', async () => {
   const { page } = ctx
@@ -36,4 +43,19 @@ test('말풍선에 ?로 시작해 쓰면 AI 답이 말풍선에 뜬다', async (
   // 질문은 내 말풍선으로 남지 않는다 → 답을 닫으면 원래대로
   await answer.click()
   await expect(page.getByPlaceholder('지금 뭐 하고 있나요?')).toHaveValue('')
+})
+
+test('AI 프로세스는 질문할 때만 뜨고, 한동안 안 쓰면 꺼진다', async () => {
+  test.skip(!hasModel, '모델 파일이 없는 PC')
+  const { page } = ctx
+  await startFocus(page)
+  expect(await aiProcessCount()).toBe(0) // 평소에는 없음
+
+  await page.getByText('+ 한마디').click()
+  await page.getByPlaceholder('지금 뭐 하고 있나요?').fill('?3*4는')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status', { name: 'AI 답' })).toBeVisible({ timeout: 60_000 })
+  expect(await aiProcessCount()).toBe(1)
+
+  await expect.poll(aiProcessCount, { timeout: 15_000 }).toBe(0)
 })

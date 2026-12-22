@@ -7,11 +7,11 @@ import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import type { AskRequest, AskResponse } from './worker'
+import type { AskResponse, WorkerMessage } from './worker'
 import { fitAnswer } from './text'
 
-/** 마지막 질문 후 이만큼 조용하면 모델을 내린다 */
-const IDLE_MS = 3 * 60 * 1000
+/** 마지막 질문 후 이만큼 조용하면 모델을 내린다 (테스트에서는 FOCUSPOT_AI_IDLE_MS 로 줄임) */
+const IDLE_MS = Number(process.env['FOCUSPOT_AI_IDLE_MS']) || 3 * 60 * 1000
 /** 모델 불러오기 + 답 만들기 제한 시간 (느린 PC에서 처음 불러올 때 여유 있게) */
 const TIMEOUT_MS = 60 * 1000
 
@@ -40,11 +40,19 @@ let idleTimer: ReturnType<typeof setTimeout> | null = null
 let busy = false
 let nextId = 1
 
+/** 워커에게 스스로 정리하고 끝내라고 한 뒤, 이만큼 지나도 살아 있으면 강제 종료 */
+const FORCE_KILL_MS = 3000
+
 function stopWorker(): void {
   if (idleTimer) clearTimeout(idleTimer)
   idleTimer = null
-  worker?.kill()
+  const child = worker
   worker = null
+  if (!child) return
+  // 모델을 내리고 스스로 끝나게 한다 (kill 만 하면 종료가 늦어지는 경우가 있었음)
+  child.postMessage({ type: 'shutdown' } satisfies WorkerMessage)
+  const force = setTimeout(() => child.kill(), FORCE_KILL_MS)
+  child.once('exit', () => clearTimeout(force))
 }
 
 function startWorker(): UtilityProcess {
@@ -89,7 +97,7 @@ export async function askAi(question: string): Promise<AiResult> {
       }
       child.on('message', onMessage)
       child.on('exit', onExit)
-      child.postMessage({ id, modelPath, question } satisfies AskRequest)
+      child.postMessage({ type: 'ask', id, modelPath, question } satisfies WorkerMessage)
     })
     if (!response.ok) return { ok: false, reason: 'error' }
     const answer = fitAnswer(response.answer)

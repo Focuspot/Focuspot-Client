@@ -7,12 +7,16 @@
 import type { Llama, LlamaChatSession, LlamaContext, LlamaModel } from 'node-llama-cpp'
 import { MAX_TOKENS, initialHistory, normalizeQuestion } from './prompt'
 
-/** 메인 → 워커 */
+/** 메인 → 워커: 질문 */
 export interface AskRequest {
+  type: 'ask'
   id: number
   modelPath: string
   question: string
 }
+
+/** 메인 → 워커 */
+export type WorkerMessage = AskRequest | { type: 'shutdown' }
 
 /** 워커 → 메인 */
 export type AskResponse = { id: number; ok: true; answer: string } | { id: number; ok: false }
@@ -53,7 +57,19 @@ async function ask({ modelPath, question }: AskRequest): Promise<string> {
   return current.session.prompt(q, { maxTokens: MAX_TOKENS, budgets: { thoughtTokens: 0 } })
 }
 
-process.parentPort.on('message', async ({ data }: { data: AskRequest }) => {
+/** 모델을 내리고 프로세스를 끝낸다 (메모리를 확실히 돌려주기 위해 프로세스째 종료) */
+async function shutdown(): Promise<never> {
+  try {
+    const current = await loaded
+    await current?.llama.dispose()
+  } catch {
+    // 정리 실패와 상관없이 종료
+  }
+  process.exit(0)
+}
+
+process.parentPort.on('message', async ({ data }: { data: WorkerMessage }) => {
+  if (data.type === 'shutdown') return void shutdown()
   let response: AskResponse
   try {
     response = { id: data.id, ok: true, answer: await ask(data) }
