@@ -5,11 +5,15 @@
 # 사용법:
 #   npm version patch          # 0.5.0 → 0.5.1 + 커밋 + 태그 v0.5.1
 #   git push --follow-tags     # 태그까지 push → 이 워크플로 시작
+#
+# 시험 빌드: GitHub → Actions → Release → "Run workflow" 에서 브랜치를 고르면
+#   설치 파일만 만들고(Artifacts 에서 내려받기) 릴리스는 만들지 않음
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 # 같은 태그로 두 번 돌지 않도록
 concurrency:
@@ -44,6 +48,7 @@ jobs:
           cache: npm
 
       - name: 태그와 package.json 버전이 같은지 확인
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
           VERSION="v$(node -p "require('./package.json').version")"
@@ -76,6 +81,7 @@ jobs:
   release:
     name: Releases 에 초안 올리기
     needs: build
+    if: github.ref_type == 'tag' # 시험 빌드(직접 실행)에서는 릴리스를 만들지 않음
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
