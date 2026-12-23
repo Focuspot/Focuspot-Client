@@ -16,7 +16,7 @@ import icon from '../../resources/icon.png?asset'
 import { isSafeExternalUrl, matchesAppUrl } from './guards'
 import { sanitizeSession } from './session'
 import { defaultPositionIn, isPositionVisible, type Point } from './windowPosition'
-import { askAi, shutdownAi } from './ai'
+import { askAi, forgetChat, shutdownAi } from './ai'
 import { sanitizeQuestion } from './ai/text'
 
 // ── 앱 화면 외 접근 차단 ──────────────────────────────────
@@ -88,7 +88,7 @@ function registerSessionHandlers(): void {
   })
 }
 
-// ── AI 공부 친구 ──────────────────────────────────────────
+// ── AI 친구 ──────────────────────────────────────────
 // 말풍선에 "?"로 시작해 쓰면 질문이 여기로 온다. 모델은 별도 프로세스에서 필요할 때만 켜진다 (./ai).
 function registerAiHandlers(): void {
   ipcMain.handle('ai:ask', async (event, value: unknown) => {
@@ -214,7 +214,11 @@ function createWindow(): void {
   // 화면에서 오는 메시지는 이 3개만 받고, focusPot 화면에서 온 것만 처리
   const handlers: Record<string, (event: IpcMainEvent) => void> = {
     'window:overlay': (e) => fromApp(e) && switchMode('overlay'),
-    'window:setup': (e) => fromApp(e) && switchMode('setup'),
+    'window:setup': (e) => {
+      if (!fromApp(e)) return
+      forgetChat() // 집중이 끝나면 AI와 나눈 대화도 잊는다
+      switchMode('setup')
+    },
     'app:quit': (e) => fromApp(e) && app.quit()
   }
   for (const [channel, handler] of Object.entries(handlers)) ipcMain.on(channel, handler)

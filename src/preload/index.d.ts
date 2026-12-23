@@ -5,7 +5,7 @@ export interface ActiveSession {
   lastSeenAt: number // 마지막으로 앱이 살아 있던 시각 (5초마다 갱신)
 }
 
-/** AI 공부 친구 답 (실패 이유: 모델 파일 없음 / 다른 질문 처리 중 / 그 밖의 오류) */
+/** AI 친구 답 (실패 이유: 모델 파일 없음 / 다른 질문 처리 중 / 그 밖의 오류) */
 export type AiResult =
   { ok: true; answer: string } | { ok: false; reason: 'no-model' | 'busy' | 'error' }
 

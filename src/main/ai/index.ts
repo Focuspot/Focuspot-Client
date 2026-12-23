@@ -1,4 +1,4 @@
-// AI 공부 친구 — 메인 프로세스 쪽 관리
+// AI 친구 — 메인 프로세스 쪽 관리
 //
 // 평소에는 모델이 꺼져 있다 (자원 0). 질문이 오면 워커 프로세스를 띄워 모델을 불러오고,
 // 마지막 질문 후 IDLE_MS 동안 조용하면 워커를 종료해 메모리를 완전히 돌려준다.
@@ -8,10 +8,11 @@ import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import type { AskResponse, WorkerMessage } from './worker'
+import { ChatMemory } from './memory'
 import { fitAnswer } from './text'
 
 /** 마지막 질문 후 이만큼 조용하면 모델을 내린다 (테스트에서는 FOCUSPOT_AI_IDLE_MS 로 줄임) */
-const IDLE_MS = Number(process.env['FOCUSPOT_AI_IDLE_MS']) || 3 * 60 * 1000
+const IDLE_MS = Number(process.env['FOCUSPOT_AI_IDLE_MS']) || 30 * 1000
 /** 모델 불러오기 + 답 만들기 제한 시간 (느린 PC에서 처음 불러올 때 여유 있게) */
 const TIMEOUT_MS = 60 * 1000
 
@@ -39,6 +40,7 @@ let worker: UtilityProcess | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let busy = false
 let nextId = 1
+const memory = new ChatMemory()
 
 /** 워커에게 스스로 정리하고 끝내라고 한 뒤, 이만큼 지나도 살아 있으면 강제 종료 */
 const FORCE_KILL_MS = 3000
@@ -75,6 +77,7 @@ export async function askAi(question: string): Promise<AiResult> {
 
   const child = worker ?? (worker = startWorker())
   const id = nextId++
+  const { turns, generation } = memory.recall()
   try {
     const response = await new Promise<AskResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -97,11 +100,13 @@ export async function askAi(question: string): Promise<AiResult> {
       }
       child.on('message', onMessage)
       child.on('exit', onExit)
-      child.postMessage({ type: 'ask', id, modelPath, question } satisfies WorkerMessage)
+      child.postMessage({ type: 'ask', id, modelPath, question, turns } satisfies WorkerMessage)
     })
     if (!response.ok) return { ok: false, reason: 'error' }
     const answer = fitAnswer(response.answer)
-    return answer ? { ok: true, answer } : { ok: false, reason: 'error' }
+    if (!answer) return { ok: false, reason: 'error' }
+    memory.remember({ question, answer }, generation)
+    return { ok: true, answer }
   } catch {
     stopWorker() // 멈췄거나 죽은 워커는 버리고 다음 질문 때 새로 띄움
     return { ok: false, reason: 'error' }
@@ -109,6 +114,11 @@ export async function askAi(question: string): Promise<AiResult> {
     busy = false
     if (worker) idleTimer = setTimeout(stopWorker, IDLE_MS)
   }
+}
+
+/** 나눈 대화를 잊는다 (집중을 끝냈을 때) */
+export function forgetChat(): void {
+  memory.forget()
 }
 
 /** 앱 종료 때 워커도 정리 */

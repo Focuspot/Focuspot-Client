@@ -12,7 +12,7 @@ const hasModel = existsSync(
 
 let ctx: Launched
 test.beforeEach(async () => {
-  // 모델을 내리는 시간을 3분 → 3초로 줄여서 확인
+  // 모델을 내리는 시간을 30초 → 3초로 줄여서 확인
   ctx = await launchApp(undefined, { FOCUSPOT_AI_IDLE_MS: '3000' })
 })
 test.afterEach(async () => {
@@ -58,4 +58,27 @@ test('AI 프로세스는 질문할 때만 뜨고, 한동안 안 쓰면 꺼진다
   expect(await aiProcessCount()).toBe(1)
 
   await expect.poll(aiProcessCount, { timeout: 15_000 }).toBe(0)
+})
+
+test('앞 대화를 이어서 답하고(모델이 꺼졌다 켜져도), 집중을 끝내면 잊는다', async () => {
+  test.skip(!hasModel, '모델 파일이 없는 PC')
+  const { page } = ctx
+  const answer = page.getByRole('status', { name: 'AI 답' })
+  const ask = async (question: string): Promise<string> => {
+    await page.locator('button.mb-2').click()
+    await page.getByPlaceholder('지금 뭐 하고 있나요?').fill(question)
+    await page.keyboard.press('Enter')
+    await expect(answer).toBeVisible({ timeout: 60_000 })
+    return (await answer.textContent()) ?? ''
+  }
+
+  await startFocus(page)
+  await ask('?focusPot 배지 어디서 봐?')
+  await expect.poll(aiProcessCount, { timeout: 15_000 }).toBe(0) // 모델이 내려간 뒤에도
+  expect(await ask('?몇 개나 있어?')).toContain('11')
+
+  await page.getByTitle('집중 끝내기').click()
+  await page.getByText('한 번 더 집중하기').click()
+  await page.getByTitle('집중 끝내기').waitFor()
+  expect(await ask('?몇 개나 있어?')).not.toContain('11')
 })

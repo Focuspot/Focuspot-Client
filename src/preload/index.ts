@@ -15,7 +15,7 @@ const api = {
   },
   /** 지난 실행에서 끝내지 못한 세션을 꺼내고 파일은 삭제 */
   takeSession: (): Promise<unknown> => ipcRenderer.invoke('session:take'),
-  /** AI 공부 친구에게 질문 (답은 말풍선에 맞게 짧게 다듬어져 옴) */
+  /** AI 친구에게 질문 (답은 말풍선에 맞게 짧게 다듬어져 옴) */
   askAi: (question: string): Promise<unknown> => ipcRenderer.invoke('ai:ask', question),
   /** 잠자기·화면 잠금 알림 구독. 반환값을 호출하면 구독 해제 */
   onSystemPause: (callback: () => void): (() => void) => {

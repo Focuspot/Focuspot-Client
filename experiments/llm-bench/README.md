@@ -7,8 +7,8 @@
 ```bash
 cd experiments/llm-bench
 npm install
-node bench.mjs ~/focuspot-models/Qwen3.5-2B-Q4_K_M.gguf          # GPU (맥: Metal)
-node bench.mjs ~/focuspot-models/Qwen3.5-2B-Q4_K_M.gguf --cpu    # CPU만 (GPU 없는 윈도우 노트북과 비슷)
+node bench.mjs ~/focuspot-models/kakaocorp.kanana-1.5-2.1b-instruct-2505.Q4_K_M.gguf          # GPU (맥: Metal)
+node bench.mjs ~/focuspot-models/kakaocorp.kanana-1.5-2.1b-instruct-2505.Q4_K_M.gguf --cpu    # CPU만 (GPU 없는 윈도우 노트북과 비슷)
 node bench.mjs <모델.gguf> --limit 5                              # 앞 5개 질문만
 ```
 
