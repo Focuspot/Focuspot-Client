@@ -32,9 +32,11 @@ function OverlayMain(): React.JSX.Element {
   const [bubble, setBubble] = useState('')
   const [showInput, setShowInput] = useState(false)
   const [bubbleInput, setBubbleInput] = useState('')
-  // AI 공부 친구: 말풍선에 "?"로 시작해 쓰면 질문, 답은 말풍선으로 잠깐 보여 줌
+  // AI 친구: 말풍선에 "?"로 시작해 쓰면 질문, 답은 말풍선으로 잠깐 보여 줌
   const [ai, setAi] = useState<AiBubble | null>(null)
-  const aiTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 말풍선에 마우스를 올리면, 2줄에 다 안 들어가는 글은 전문을 펼쳐 보여 준다
+  const [hovered, setHovered] = useState(false)
+  const [clipped, setClipped] = useState(false)
   const mounted = useRef(true)
 
   const characterImage = getCharacterImage(character, customImage)
@@ -44,15 +46,25 @@ function OverlayMain(): React.JSX.Element {
   const announcing = useBadgeAnnouncements(seconds)
 
   // 말풍선: 내가 쓴 말이 항상 우선. 없으면 쉬는 중 안내 → 시간대별 응원 → "+ 한마디"
+  // 펼쳐 볼 수 있는 글 (AI 답 또는 내가 쓴 말)
+  const fullText = announcing || ai?.status === 'thinking' ? '' : ai ? ai.text : bubble
+  const expanded = hovered && clipped && !showInput && fullText !== ''
+
   const autoBubble = bubble ? null : !isRunning ? '잠깐 쉬는 중 ☕' : cheerAt(seconds)
 
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
-      if (aiTimer.current) clearTimeout(aiTimer.current)
     }
   }, [])
+
+  // AI 답은 잠깐 보여 주고 닫는다. 마우스를 올려 읽는 동안에는 닫지 않고, 떼면 다시 센다
+  useEffect(() => {
+    if (ai?.status !== 'answer' || hovered) return
+    const id = setTimeout(() => setAi(null), AI_ANSWER_MS)
+    return () => clearTimeout(id)
+  }, [ai, hovered])
 
   useEffect(() => {
     window.focuspot.enterOverlay()
@@ -83,12 +95,17 @@ function OverlayMain(): React.JSX.Element {
   }, [clock])
 
   const askAi = async (question: string): Promise<void> => {
-    if (aiTimer.current) clearTimeout(aiTimer.current)
     setAi({ status: 'thinking' })
     const result = await window.focuspot.askAi(question)
     if (!mounted.current) return
     setAi({ status: 'answer', text: result.ok ? result.answer : AI_FAILED[result.reason] })
-    aiTimer.current = setTimeout(() => setAi(null), AI_ANSWER_MS)
+  }
+
+  /** 마우스가 말풍선 위에 있을 때, 글이 2줄에서 잘렸는지 잰다 */
+  const checkClipped = (e: React.MouseEvent<HTMLButtonElement>): void => {
+    setHovered(true)
+    const text = e.currentTarget.querySelector<HTMLElement>('[data-bubble-text]')
+    setClipped(!!text && text.scrollHeight > text.clientHeight)
   }
 
   const handleBubbleSubmit = (): void => {
@@ -116,12 +133,12 @@ function OverlayMain(): React.JSX.Element {
       <div className="flex h-[51px] items-end justify-center">
         <button
           className="no-drag mb-2 max-w-[140px]"
+          onMouseEnter={checkClipped}
+          onMouseMove={checkClipped}
+          onMouseLeave={() => setHovered(false)}
           onClick={() => {
             // AI 답이 떠 있으면 닫고 입력창을 연다
-            if (ai?.status === 'answer') {
-              if (aiTimer.current) clearTimeout(aiTimer.current)
-              setAi(null)
-            }
+            if (ai?.status === 'answer') setAi(null)
             setBubbleInput(bubble)
             setShowInput(true)
           }}
@@ -143,6 +160,7 @@ function OverlayMain(): React.JSX.Element {
               className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float ring-1 ring-clay/50"
             >
               <span
+                data-bubble-text
                 // 답은 문장이라 단어 단위로 줄바꿈 (너무 긴 단어만 글자 단위로)
                 className={`line-clamp-2 break-keep [overflow-wrap:anywhere] ${
                   ai.status === 'thinking'
@@ -156,7 +174,9 @@ function OverlayMain(): React.JSX.Element {
             </div>
           ) : bubble ? (
             <div className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float">
-              <span className="line-clamp-2 break-all">{bubble}</span>
+              <span data-bubble-text className="line-clamp-2 break-all">
+                {bubble}
+              </span>
               <span className="absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-surface" />
             </div>
           ) : autoBubble ? (
@@ -170,6 +190,19 @@ function OverlayMain(): React.JSX.Element {
           ) : (
             <div className="rounded-full border border-dashed border-ink-muted/60 bg-surface/70 px-2.5 py-0.5 text-[10px] font-medium text-ink-soft backdrop-blur-sm transition hover:bg-surface">
               + 한마디
+            </div>
+          )}
+          {/* 전문: 창 크기는 그대로 두고 맨 위에서 아래로 캐릭터를 덮으며 펼친다 (원래 말풍선이 뒤로 비치지 않는 높이).
+              버튼 안에 있어 펼쳐진 글 위로 마우스를 옮겨도 닫히지 않는다 */}
+          {expanded && (
+            <div
+              aria-hidden
+              data-testid="bubble-full"
+              className={`absolute inset-x-2 top-1 z-10 flex max-h-[200px] min-h-[54px] items-center justify-center overflow-y-auto break-keep rounded-2xl bg-surface px-3 py-2 text-[11px] font-medium leading-snug text-ink shadow-float [overflow-wrap:anywhere] ${
+                ai ? 'ring-1 ring-clay/50' : ''
+              }`}
+            >
+              {fullText}
             </div>
           )}
         </button>
