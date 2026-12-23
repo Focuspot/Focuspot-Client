@@ -23,16 +23,14 @@ export type AiResult =
   { ok: true; answer: string } | { ok: false; reason: 'no-model' | 'busy' | 'error' }
 
 /**
- * 모델 파일 위치. 아직 내려받기 기능이 없어 개발용 위치를 쓴다.
- * - FOCUSPOT_LLM_MODEL 환경 변수가 있으면 그 파일
- * - 없으면 사용자 데이터 폴더의 models/ → ~/focuspot-models/ 순서로 찾음
+ * 모델 파일 위치.
+ * - 설치한 앱: 설치 파일에 같이 들어 있는 resources/models/
+ * - 개발 모드: ~/focuspot-models/ (FOCUSPOT_LLM_MODEL 환경 변수로 다른 파일을 쓸 수 있음)
  */
 function findModel(): string | null {
-  const candidates = [
-    process.env['FOCUSPOT_LLM_MODEL'],
-    join(app.getPath('userData'), 'models', MODEL_FILE),
-    join(homedir(), 'focuspot-models', MODEL_FILE)
-  ]
+  const candidates = app.isPackaged
+    ? [join(process.resourcesPath, 'models', MODEL_FILE)]
+    : [process.env['FOCUSPOT_LLM_MODEL'], join(homedir(), 'focuspot-models', MODEL_FILE)]
   return candidates.find((p): p is string => !!p && existsSync(p)) ?? null
 }
 

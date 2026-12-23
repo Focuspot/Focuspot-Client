@@ -17,6 +17,14 @@ asarUnpack:
   # AI 엔진의 네이티브 파일(.node, .dll, .dylib)은 asar 밖에 있어야 불러올 수 있음
   - node_modules/@node-llama-cpp/**
   - node_modules/node-llama-cpp/bins/**
+# AI 모델(1.5GB)과 라이선스 — 앱의 resources/models/ 에 들어감 (npm run model 로 준비)
+extraResources:
+  - from: models
+    to: models
+    filter:
+      - '*.gguf'
+  - from: build/kanana-LICENSE.txt
+    to: models/LICENSE.txt
 # 빌드된 앱을 외부에서 조작하지 못하게 하는 Electron 보안 스위치
 electronFuses:
   runAsNode: false # ELECTRON_RUN_AS_NODE 로 앱을 Node 처럼 실행 금지

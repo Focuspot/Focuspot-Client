@@ -9,6 +9,9 @@ dist-electron/
 out/
 release/
 
+# AI 모델 (1.5GB, npm run model 로 준비)
+/models/
+
 # Vite
 .vite/
 
