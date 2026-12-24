@@ -1,5 +1,5 @@
 import { ChatMemory, MAX_TURNS, MEMORY_MS } from '../../src/main/ai/memory'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   displayWidth,
   fitAnswer,
@@ -7,7 +7,22 @@ import {
   BUBBLE_CHARS,
   MAX_ANSWER_CHARS
 } from '../../src/main/ai/text'
-import { initialHistory, isAppQuestion, normalizeQuestion } from '../../src/main/ai/prompt'
+import {
+  fixedHistory,
+  initialHistory,
+  isAppQuestion,
+  normalizeQuestion,
+  promptKind
+} from '../../src/main/ai/prompt'
+import {
+  cacheFileName,
+  restoreState,
+  storeState,
+  type StateSequence
+} from '../../src/main/ai/promptCache'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { parseAiQuestion } from '../../src/renderer/src/utils/aiQuestion'
 
 describe('parseAiQuestion (말풍선 "?" 질문)', () => {
@@ -140,5 +155,81 @@ describe('대화 기억', () => {
       JSON.stringify(initialHistory('몇 개나 있어?', turns)).includes('[focusPot 정보]')
     expect(hasInfo([app])).toBe(true)
     expect(hasInfo([app, turn(1), turn(2)])).toBe(false)
+  })
+})
+
+describe('고정 프롬프트 저장 (promptCache)', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'focuspot-cache-'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+    vi.restoreAllMocks()
+  })
+
+  const fakeSequence = (over: Partial<StateSequence> = {}): StateSequence => ({
+    saveStateToFile: async (path) => writeFileSync(path, 'state'),
+    loadStateFromFile: vi.fn(async () => {}),
+    clearHistory: vi.fn(async () => {}),
+    ...over
+  })
+
+  it('질문·대화가 달라도 앞부분은 고정 프롬프트와 같다 (저장한 상태를 다시 쓸 수 있음)', () => {
+    const turns = [{ question: '영화 추천해 줘', answer: '기생충 어때?' }]
+    for (const q of ['그거 감독이 누구야?', 'focusPot 배지 어디서 봐?']) {
+      const fixed = fixedHistory(promptKind(q, turns))
+      expect(initialHistory(q, turns).slice(0, fixed.length)).toEqual(fixed)
+      expect(JSON.stringify(fixed)).not.toContain('기생충')
+    }
+  })
+
+  it('저장한 뒤 불러오고, 내용이 바뀌면 이름이 달라진다', async () => {
+    const file = cacheFileName('chat', ['model', 1])
+    expect(cacheFileName('chat', ['model', 2])).not.toBe(file)
+    const seq = fakeSequence()
+    expect(await restoreState(seq, dir, file)).toBe(false)
+    await storeState(seq, dir, file)
+    expect(await restoreState(seq, dir, file)).toBe(true)
+    expect(readdirSync(dir)).toEqual([file])
+  })
+
+  it('새로 저장하면 같은 종류의 예전 파일만 지운다', async () => {
+    const [old, next, other] = [
+      cacheFileName('chat', [1]),
+      cacheFileName('chat', [2]),
+      cacheFileName('app', [1])
+    ]
+    for (const file of [old, other, next]) await storeState(fakeSequence(), dir, file)
+    expect(readdirSync(dir).sort()).toEqual([other, next].sort())
+  })
+
+  it('불러오기에 실패하면 파일을 지우고 처음부터 읽게 한다', async () => {
+    const file = cacheFileName('chat', [1])
+    await storeState(fakeSequence(), dir, file)
+    const seq = fakeSequence({ loadStateFromFile: () => Promise.reject(new Error('깨짐')) })
+    expect(await restoreState(seq, dir, file)).toBe(false)
+    expect(seq.clearHistory).toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('불러오는 중에는 원래 이름이 없다 (그때 프로세스가 죽어도 다음엔 새로 만듦)', async () => {
+    const file = cacheFileName('chat', [1])
+    await storeState(fakeSequence(), dir, file)
+    let visible = true
+    const seq = fakeSequence({
+      loadStateFromFile: async () => {
+        visible = existsSync(join(dir, file))
+      }
+    })
+    await restoreState(seq, dir, file)
+    expect(visible).toBe(false)
+  })
+
+  it('저장에 실패해도 오류를 던지지 않는다', async () => {
+    const seq = fakeSequence({ saveStateToFile: () => Promise.reject(new Error('디스크 꽉 참')) })
+    await expect(storeState(seq, dir, 'chat-1.bin')).resolves.toBeUndefined()
+    expect(readdirSync(dir)).toEqual([])
   })
 })

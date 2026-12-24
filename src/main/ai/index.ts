@@ -13,8 +13,11 @@ import { fitAnswer } from './text'
 
 /** 마지막 질문 후 이만큼 조용하면 모델을 내린다 (테스트에서는 FOCUSPOT_AI_IDLE_MS 로 줄임) */
 const IDLE_MS = Number(process.env['FOCUSPOT_AI_IDLE_MS']) || 30 * 1000
-/** 모델 불러오기 + 답 만들기 제한 시간 (느린 PC에서 처음 불러올 때 여유 있게) */
-const TIMEOUT_MS = 60 * 1000
+/**
+ * 모델 불러오기 + 답 만들기 제한 시간. 설치 후 첫 질문은 프롬프트를 처음부터 읽어 저장하므로
+ * 느린 PC에서도 끝까지 저장할 수 있게 넉넉히 둔다 (중간에 끊기면 다음에도 처음부터 읽음)
+ */
+const TIMEOUT_MS = 120 * 1000
 
 const MODEL_FILE = 'kakaocorp.kanana-1.5-2.1b-instruct-2505.Q4_K_M.gguf'
 
@@ -76,6 +79,7 @@ export async function askAi(question: string): Promise<AiResult> {
   const child = worker ?? (worker = startWorker())
   const id = nextId++
   const { turns, generation } = memory.recall()
+  const cacheDir = join(app.getPath('userData'), 'ai-cache')
   try {
     const response = await new Promise<AskResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -98,7 +102,14 @@ export async function askAi(question: string): Promise<AiResult> {
       }
       child.on('message', onMessage)
       child.on('exit', onExit)
-      child.postMessage({ type: 'ask', id, modelPath, question, turns } satisfies WorkerMessage)
+      child.postMessage({
+        type: 'ask',
+        id,
+        modelPath,
+        cacheDir,
+        question,
+        turns
+      } satisfies WorkerMessage)
     })
     if (!response.ok) return { ok: false, reason: 'error' }
     const answer = fitAnswer(response.answer)

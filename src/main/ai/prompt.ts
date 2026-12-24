@@ -94,25 +94,38 @@ export type HistoryItem =
   | { type: 'user'; text: string }
   | { type: 'model'; response: string[] }
 
-/**
- * 질문마다 새로 만드는 대화 기록 (시스템 + 예시 + 최근 대화). 앱 질문이면 앱 정보를 붙인다.
- * "몇 개나 있어?"처럼 앱 얘기에 이어지는 질문도 알아듣도록 바로 앞 대화 2개까지 본다
- */
-export function initialHistory(normalizedQuestion: string, turns: Turn[] = []): HistoryItem[] {
-  const isApp = [
+/** 프롬프트 종류: 일상 질문 / 앱 질문(앱 정보를 붙임) */
+export type PromptKind = 'chat' | 'app'
+
+/** "몇 개나 있어?"처럼 앱 얘기에 이어지는 질문도 알아듣도록 바로 앞 대화 2개까지 본다 */
+export function promptKind(normalizedQuestion: string, turns: Turn[] = []): PromptKind {
+  const questions = [
     normalizedQuestion,
     ...turns.slice(-2).map((t) => normalizeQuestion(t.question))
-  ].some(isAppQuestion)
-  const system = isApp ? `${SYSTEM} ${APP_RULE}\n\n${APP_INFO}` : SYSTEM
-  const examples = isApp ? [...EXAMPLES, ...APP_EXAMPLES] : EXAMPLES
+  ]
+  return questions.some(isAppQuestion) ? 'app' : 'chat'
+}
+
+function toHistory(pairs: [string, string][]): HistoryItem[] {
+  return pairs.flatMap(([q, a]): HistoryItem[] => [
+    { type: 'user', text: q },
+    { type: 'model', response: [a] }
+  ])
+}
+
+/** 종류마다 늘 같은 앞부분 (시스템 + 예시). 읽은 상태를 저장해 두고 다시 쓴다 (./promptCache) */
+export function fixedHistory(kind: PromptKind): HistoryItem[] {
+  const isApp = kind === 'app'
   return [
-    { type: 'system', text: system },
-    ...[
-      ...examples,
-      ...turns.map((t): [string, string] => [normalizeQuestion(t.question), t.answer])
-    ].flatMap(([q, a]): HistoryItem[] => [
-      { type: 'user', text: q },
-      { type: 'model', response: [a] }
-    ])
+    { type: 'system', text: isApp ? `${SYSTEM} ${APP_RULE}\n\n${APP_INFO}` : SYSTEM },
+    ...toHistory(isApp ? [...EXAMPLES, ...APP_EXAMPLES] : EXAMPLES)
+  ]
+}
+
+/** 질문마다 새로 만드는 대화 기록 (고정된 앞부분 + 최근 대화) */
+export function initialHistory(normalizedQuestion: string, turns: Turn[] = []): HistoryItem[] {
+  return [
+    ...fixedHistory(promptKind(normalizedQuestion, turns)),
+    ...toHistory(turns.map((t) => [normalizeQuestion(t.question), t.answer]))
   ]
 }

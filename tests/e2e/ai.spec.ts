@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { existsSync } from 'fs'
+import { existsSync, readdirSync, statSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import { launchApp, removeUserData, startFocus, type Launched } from './app'
@@ -58,6 +58,19 @@ test('AI 프로세스는 질문할 때만 뜨고, 한동안 안 쓰면 꺼진다
   expect(await aiProcessCount()).toBe(1)
 
   await expect.poll(aiProcessCount, { timeout: 15_000 }).toBe(0)
+
+  // 읽은 프롬프트를 저장해 두고, 다시 켜졌을 때 그대로 쓴다 (새로 만들면 수정 시각이 바뀜)
+  const dir = join(ctx.userData, 'ai-cache')
+  const [file, ...others] = readdirSync(dir)
+  expect(file).toMatch(/^chat-\w+\.bin$/)
+  expect(others).toEqual([])
+  const savedAt = statSync(join(dir, file)).mtimeMs
+  await page.locator('button.mb-2').click()
+  await page.getByPlaceholder('지금 뭐 하고 있나요?').fill('?3*4는')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status', { name: 'AI 답' })).toHaveText('12', { timeout: 60_000 })
+  expect(readdirSync(dir)).toEqual([file])
+  expect(statSync(join(dir, file)).mtimeMs).toBe(savedAt)
 })
 
 test('앞 대화를 이어서 답하고(모델이 꺼졌다 켜져도), 집중을 끝내면 잊는다', async () => {
