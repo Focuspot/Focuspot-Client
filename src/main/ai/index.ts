@@ -1,15 +1,16 @@
 // AI 친구 — 메인 프로세스 쪽 관리
 //
-// 평소에는 모델이 꺼져 있다 (자원 0). 질문이 오면 워커 프로세스를 띄워 모델을 불러오고,
+// 평소에는 모델이 꺼져 있다 (자원 0). 말풍선에 "?"를 치면 워커 프로세스를 띄워 모델을 불러오고,
 // 마지막 질문 후 IDLE_MS 동안 조용하면 워커를 종료해 메모리를 완전히 돌려준다.
 
 import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import type { AskResponse, WorkerMessage } from './worker'
+import type { AskResponse, WorkerMessage, WorkerResponse } from './worker'
 import { ChatMemory } from './memory'
 import { fitAnswer } from './text'
+import { recordTiming } from './timing'
 
 /** 마지막 질문 후 이만큼 조용하면 모델을 내린다 (테스트에서는 FOCUSPOT_AI_IDLE_MS 로 줄임) */
 const IDLE_MS = Number(process.env['FOCUSPOT_AI_IDLE_MS']) || 30 * 1000
@@ -62,10 +63,37 @@ function startWorker(): UtilityProcess {
   const child = utilityProcess.fork(join(__dirname, 'aiWorker.js'), [], {
     serviceName: 'focusPot AI'
   })
+  child.on('message', (message: WorkerResponse) => {
+    // 미리 켰는데 질문을 안 하면 다시 내린다
+    if (message?.type === 'warmed' && worker === child && !busy) stopAfter(IDLE_MS)
+  })
   child.on('exit', () => {
     if (worker === child) worker = null
   })
   return child
+}
+
+/** 이만큼 조용하면 모델을 내린다 */
+function stopAfter(ms: number): void {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = setTimeout(stopWorker, ms)
+}
+
+const cacheDir = (): string => join(app.getPath('userData'), 'ai-cache')
+
+/** 질문을 쓰기 시작했을 때 모델을 미리 켜 둔다. 다 쓰는 동안 준비되어 답을 덜 기다린다 */
+export function warmAi(): void {
+  const modelPath = findModel()
+  if (!modelPath || busy) return
+  const child = worker ?? (worker = startWorker())
+  const { turns } = memory.recall()
+  child.postMessage({
+    type: 'warm',
+    modelPath,
+    cacheDir: cacheDir(),
+    turns
+  } satisfies WorkerMessage)
+  stopAfter(TIMEOUT_MS) // 준비가 끝나면(warmed) IDLE_MS 로 줄인다
 }
 
 /** 질문 하나에 답한다. 한 번에 하나만 처리 (작은 PC에서 두 개를 동시에 돌리면 둘 다 느려짐) */
@@ -79,15 +107,15 @@ export async function askAi(question: string): Promise<AiResult> {
   const child = worker ?? (worker = startWorker())
   const id = nextId++
   const { turns, generation } = memory.recall()
-  const cacheDir = join(app.getPath('userData'), 'ai-cache')
+  const startedAt = Date.now()
   try {
     const response = await new Promise<AskResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         cleanup()
         reject(new Error('timeout'))
       }, TIMEOUT_MS)
-      const onMessage = (message: AskResponse): void => {
-        if (message?.id !== id) return
+      const onMessage = (message: WorkerResponse): void => {
+        if (message?.type !== 'answer' || message.id !== id) return
         cleanup()
         resolve(message)
       }
@@ -106,12 +134,17 @@ export async function askAi(question: string): Promise<AiResult> {
         type: 'ask',
         id,
         modelPath,
-        cacheDir,
+        cacheDir: cacheDir(),
         question,
         turns
       } satisfies WorkerMessage)
     })
     if (!response.ok) return { ok: false, reason: 'error' }
+    recordTiming(
+      join(app.getPath('userData'), 'ai-timing.log'),
+      response.timing,
+      Date.now() - startedAt
+    )
     const answer = fitAnswer(response.answer)
     if (!answer) return { ok: false, reason: 'error' }
     memory.remember({ question, answer }, generation)
@@ -121,7 +154,7 @@ export async function askAi(question: string): Promise<AiResult> {
     return { ok: false, reason: 'error' }
   } finally {
     busy = false
-    if (worker) idleTimer = setTimeout(stopWorker, IDLE_MS)
+    if (worker) stopAfter(IDLE_MS)
   }
 }
 

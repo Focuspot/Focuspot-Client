@@ -12,7 +12,7 @@ import type {
   LlamaContextSequence,
   LlamaModel
 } from 'node-llama-cpp'
-import { constants, setPriority } from 'os'
+import { availableParallelism, constants, setPriority } from 'os'
 import { basename } from 'path'
 import type { Turn } from './memory'
 import {
@@ -24,9 +24,10 @@ import {
   type PromptKind
 } from './prompt'
 import { cacheFileName, restoreState, storeState } from './promptCache'
+import { threadCount } from './threads'
+import type { Timing } from './timing'
 
-/** 계산에 쓰는 CPU 코어 수. 제한하지 않으면 코어를 전부 써서 다른 앱이 느려진다 */
-const THREADS = 2
+const THREADS = threadCount(availableParallelism())
 const CONTEXT_SIZE = 2048
 
 // 다른 앱이 CPU 를 필요로 하면 양보한다
@@ -48,11 +49,19 @@ export interface AskRequest {
   turns: Turn[]
 }
 
+/** 메인 → 워커: 곧 질문이 올 것 같으니 미리 준비 */
+export type WarmRequest = { type: 'warm' } & Pick<AskRequest, 'modelPath' | 'cacheDir' | 'turns'>
+
 /** 메인 → 워커 */
-export type WorkerMessage = AskRequest | { type: 'shutdown' }
+export type WorkerMessage = AskRequest | WarmRequest | { type: 'shutdown' }
+
+/** 워커 → 메인: 답 */
+export type AskResponse =
+  | { type: 'answer'; id: number; ok: true; answer: string; timing: Timing }
+  | { type: 'answer'; id: number; ok: false }
 
 /** 워커 → 메인 */
-export type AskResponse = { id: number; ok: true; answer: string } | { id: number; ok: false }
+export type WorkerResponse = AskResponse | { type: 'warmed' }
 
 interface Loaded {
   llama: Llama
@@ -63,11 +72,14 @@ interface Loaded {
   modelPath: string
   /** 지금 읽혀 있는 고정 프롬프트 */
   kind: PromptKind | null
+  /** 아직 기록하지 않은 준비 시간 (미리 켤 때 쓴 시간도 다음 답의 기록에 넣기 위해) */
+  pending: { loadMs: number; prepareMs: number }
 }
 
 let loaded: Promise<Loaded> | null = null
 
 async function load(modelPath: string): Promise<Loaded> {
+  const startedAt = performance.now()
   // node-llama-cpp 는 ES 모듈 전용이라 동적 import 로 불러온다
   const { getLlama, LlamaChatSession } = await import('node-llama-cpp')
   const llama = await getLlama({ maxThreads: THREADS })
@@ -78,12 +90,14 @@ async function load(modelPath: string): Promise<Loaded> {
   const context = await model.createContext({ contextSize: CONTEXT_SIZE, threads: THREADS })
   const sequence = context.getSequence()
   const session = new LlamaChatSession({ contextSequence: sequence })
-  return { llama, model, context, sequence, session, modelPath, kind: null }
+  const pending = { loadMs: performance.now() - startedAt, prepareMs: 0 }
+  return { llama, model, context, sequence, session, modelPath, kind: null, pending }
 }
 
 /** 고정 프롬프트를 읽어 둔 상태로 만든다. 저장된 것이 있으면 불러오고, 없으면 읽어서 저장 */
 async function preparePrompt(current: Loaded, kind: PromptKind, cacheDir: string): Promise<void> {
   if (current.kind === kind) return
+  const startedAt = performance.now()
   const { llama, sequence, session, modelPath } = current
   const history = fixedHistory(kind)
   const file = cacheFileName(kind, [
@@ -100,22 +114,50 @@ async function preparePrompt(current: Loaded, kind: PromptKind, cacheDir: string
     await storeState(sequence, cacheDir, file)
   }
   current.kind = kind
+  current.pending.prepareMs += performance.now() - startedAt
 }
 
-async function ask({ modelPath, cacheDir, question, turns }: AskRequest): Promise<string> {
+/** 모델을 켠다 (이미 켜져 있으면 그대로) */
+async function ensureLoaded(modelPath: string): Promise<Loaded> {
   if (!loaded) loaded = load(modelPath)
-  let current: Loaded
   try {
-    current = await loaded
+    return await loaded
   } catch (error) {
     loaded = null // 다음 질문 때 다시 시도
     throw error
   }
+}
+
+/** 질문이 오기 전에 모델과 프롬프트를 미리 준비한다 */
+async function warm({ modelPath, cacheDir, turns }: WarmRequest): Promise<void> {
+  const current = await ensureLoaded(modelPath)
+  if (current.kind === null) await preparePrompt(current, promptKind('', turns), cacheDir)
+}
+
+async function ask({
+  modelPath,
+  cacheDir,
+  question,
+  turns
+}: AskRequest): Promise<{ answer: string; timing: Timing }> {
+  const current = await ensureLoaded(modelPath)
   const q = normalizeQuestion(question)
   await preparePrompt(current, promptKind(q, turns), cacheDir)
+  const startedAt = performance.now()
   // 질문마다 대화 기록을 새로 만들고, 최근 대화만 이어 붙인다 (./memory)
   current.session.setChatHistory(initialHistory(q, turns))
-  return current.session.prompt(q, { maxTokens: MAX_TOKENS, budgets: { thoughtTokens: 0 } })
+  const answer = await current.session.prompt(q, {
+    maxTokens: MAX_TOKENS,
+    budgets: { thoughtTokens: 0 }
+  })
+  const timing: Timing = {
+    ...current.pending,
+    answerMs: performance.now() - startedAt,
+    device: current.llama.gpu || 'cpu',
+    threads: THREADS
+  }
+  current.pending = { loadMs: 0, prepareMs: 0 }
+  return { answer, timing }
 }
 
 /** 모델을 내리고 프로세스를 끝낸다 (메모리를 확실히 돌려주기 위해 프로세스째 종료) */
@@ -129,14 +171,21 @@ async function shutdown(): Promise<never> {
   process.exit(0)
 }
 
-process.parentPort.on('message', async ({ data }: { data: WorkerMessage }) => {
-  if (data.type === 'shutdown') return void shutdown()
-  let response: AskResponse
+async function handle(data: WarmRequest | AskRequest): Promise<WorkerResponse> {
   try {
-    response = { id: data.id, ok: true, answer: await ask(data) }
+    if (data.type === 'ask') return { type: 'answer', id: data.id, ok: true, ...(await ask(data)) }
+    await warm(data)
   } catch (error) {
     console.error('[ai worker]', error)
-    response = { id: data.id, ok: false }
+    if (data.type === 'ask') return { type: 'answer', id: data.id, ok: false }
   }
-  process.parentPort.postMessage(response)
+  return { type: 'warmed' }
+}
+
+// 미리 준비하는 중에 질문이 와도 겹치지 않게 온 순서대로 하나씩 처리한다
+let queue: Promise<void> = Promise.resolve()
+
+process.parentPort.on('message', ({ data }: { data: WorkerMessage }) => {
+  if (data.type === 'shutdown') return void shutdown()
+  queue = queue.then(async () => process.parentPort.postMessage(await handle(data)))
 })

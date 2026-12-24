@@ -95,3 +95,19 @@ test('앞 대화를 이어서 답하고(모델이 꺼졌다 켜져도), 집중�
   await page.getByTitle('집중 끝내기').waitFor()
   expect(await ask('?몇 개나 있어?')).not.toContain('11')
 })
+
+test('?를 치면 AI를 미리 켜고, 질문하지 않으면 다시 꺼진다', async () => {
+  test.skip(!hasModel, '모델 파일이 없는 PC')
+  const { page } = ctx
+  await startFocus(page)
+  await page.getByText('+ 한마디').click()
+  const input = page.getByPlaceholder('지금 뭐 하고 있나요?')
+  await input.fill('집중 중')
+  await page.waitForTimeout(500)
+  expect(await aiProcessCount()).toBe(0) // 그냥 한마디에는 켜지 않음
+
+  await input.fill('?')
+  await expect.poll(aiProcessCount).toBe(1)
+  await page.getByRole('button', { name: '취소' }).click()
+  await expect.poll(aiProcessCount, { timeout: 30_000 }).toBe(0)
+})

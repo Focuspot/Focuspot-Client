@@ -108,6 +108,15 @@ function OverlayMain(): React.JSX.Element {
     setClipped(!!text && text.scrollHeight > text.clientHeight)
   }
 
+  const handleBubbleInput = (value: string): void => {
+    const next = value.slice(0, 30)
+    // "?"를 치는 순간 AI를 미리 켜서, 질문을 다 쓸 때쯤 준비되게 한다
+    if (parseAiQuestion(bubbleInput) === null && parseAiQuestion(next) !== null) {
+      window.focuspot.warmAi()
+    }
+    setBubbleInput(next)
+  }
+
   const handleBubbleSubmit = (): void => {
     const question = parseAiQuestion(bubbleInput)
     setShowInput(false)
@@ -272,7 +281,7 @@ function OverlayMain(): React.JSX.Element {
           <div className="w-[92%] rounded-2xl border border-cream-300 bg-cream-50 p-2.5 shadow-float">
             <input
               value={bubbleInput}
-              onChange={(e) => setBubbleInput(e.target.value.slice(0, 30))}
+              onChange={(e) => handleBubbleInput(e.target.value)}
               onKeyDown={(e) => {
                 if (isKey(e, 'Enter')) handleBubbleSubmit()
                 if (isKey(e, 'Escape')) setShowInput(false)

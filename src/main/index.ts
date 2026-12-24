@@ -16,7 +16,7 @@ import icon from '../../resources/icon.png?asset'
 import { isSafeExternalUrl, matchesAppUrl } from './guards'
 import { sanitizeSession } from './session'
 import { defaultPositionIn, isPositionVisible, type Point } from './windowPosition'
-import { askAi, forgetChat, shutdownAi } from './ai'
+import { askAi, forgetChat, shutdownAi, warmAi } from './ai'
 import { sanitizeQuestion } from './ai/text'
 
 // ── 앱 화면 외 접근 차단 ──────────────────────────────────
@@ -96,6 +96,9 @@ function registerAiHandlers(): void {
     const question = sanitizeQuestion(value)
     if (!question) return { ok: false, reason: 'error' }
     return askAi(question)
+  })
+  ipcMain.on('ai:warm', (event) => {
+    if (isAppUrl(event.senderFrame?.url ?? '')) warmAi()
   })
   app.on('will-quit', shutdownAi)
 }

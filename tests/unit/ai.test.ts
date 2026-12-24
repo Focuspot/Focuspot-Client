@@ -20,7 +20,9 @@ import {
   storeState,
   type StateSequence
 } from '../../src/main/ai/promptCache'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { threadCount } from '../../src/main/ai/threads'
+import { recordTiming } from '../../src/main/ai/timing'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { parseAiQuestion } from '../../src/renderer/src/utils/aiQuestion'
@@ -231,5 +233,32 @@ describe('고정 프롬프트 저장 (promptCache)', () => {
     const seq = fakeSequence({ saveStateToFile: () => Promise.reject(new Error('디스크 꽉 참')) })
     await expect(storeState(seq, dir, 'chat-1.bin')).resolves.toBeUndefined()
     expect(readdirSync(dir)).toEqual([])
+  })
+})
+
+describe('threadCount (CPU 스레드 수)', () => {
+  it.each([
+    [2, 2],
+    [8, 2],
+    [12, 3],
+    [16, 4],
+    [24, 4]
+  ])('논리 프로세서 %i개 → %i개', (logical, threads) => {
+    expect(threadCount(logical)).toBe(threads)
+  })
+})
+
+describe('recordTiming (시간 기록)', () => {
+  it('최근 30번만 남긴다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'focuspot-timing-'))
+    const path = join(dir, 'ai-timing.log')
+    const timing = { loadMs: 1500, prepareMs: 200, answerMs: 900, device: 'cpu', threads: 4 }
+    for (let i = 1; i <= 35; i++) recordTiming(path, timing, i * 1000)
+    const lines = readFileSync(path, 'utf8').trim().split('\n')
+    expect(lines).toHaveLength(30)
+    expect(lines[29]).toContain(
+      '기다린 시간 35.0초 · 불러오기 1.5초 · 프롬프트 0.2초 · 답 0.9초 · cpu · 스레드 4'
+    )
+    rmSync(dir, { recursive: true, force: true })
   })
 })

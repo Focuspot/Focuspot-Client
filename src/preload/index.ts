@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-// 화면(렌더러)에 열어주는 기능은 아래 7개뿐이다.
+// 화면(렌더러)에 열어주는 기능은 아래 8개뿐이다.
 // ipcRenderer 자체나 process 정보는 노출하지 않고, 채널 이름도 이 파일 안에서만 쓴다.
 const api = {
   /** 작은 오버레이 창으로 전환 */
@@ -17,6 +17,8 @@ const api = {
   takeSession: (): Promise<unknown> => ipcRenderer.invoke('session:take'),
   /** AI 친구에게 질문 (답은 말풍선에 맞게 짧게 다듬어져 옴) */
   askAi: (question: string): Promise<unknown> => ipcRenderer.invoke('ai:ask', question),
+  /** 질문을 쓰기 시작했으니 AI를 미리 켜 두기 */
+  warmAi: (): void => ipcRenderer.send('ai:warm'),
   /** 잠자기·화면 잠금 알림 구독. 반환값을 호출하면 구독 해제 */
   onSystemPause: (callback: () => void): (() => void) => {
     const listener = (): void => callback()

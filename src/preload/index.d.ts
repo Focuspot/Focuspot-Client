@@ -17,6 +17,7 @@ export interface FocusPotAPI {
   saveSession(session: ActiveSession | null): void
   takeSession(): Promise<ActiveSession | null>
   askAi(question: string): Promise<AiResult>
+  warmAi(): void
   onSystemPause(callback: () => void): () => void
 }
 
