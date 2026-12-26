@@ -17,10 +17,17 @@ export interface Timing {
   threads: number
 }
 
-export function recordTiming(path: string, timing: Timing, waitMs: number, now = new Date()): void {
+/** @param firstMs 질문부터 첫 글자가 보이기까지 (글자가 안 나왔으면 null) */
+export function recordTiming(
+  path: string,
+  timing: Timing,
+  waitMs: number,
+  firstMs: number | null,
+  now = new Date()
+): void {
   const s = (ms: number): string => `${(ms / 1000).toFixed(1)}초`
   const line =
-    `${now.toISOString()} 기다린 시간 ${s(waitMs)} · 불러오기 ${s(timing.loadMs)} · ` +
+    `${now.toISOString()} 첫 글자 ${firstMs === null ? '-' : s(firstMs)} · 기다린 시간 ${s(waitMs)} · 불러오기 ${s(timing.loadMs)} · ` +
     `프롬프트 ${s(timing.prepareMs)} · 답 ${s(timing.answerMs)} · ${timing.device} · 스레드 ${timing.threads}`
   try {
     const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []

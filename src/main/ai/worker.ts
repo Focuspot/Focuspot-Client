@@ -61,7 +61,11 @@ export type AskResponse =
   | { type: 'answer'; id: number; ok: false }
 
 /** 워커 → 메인 */
-export type WorkerResponse = AskResponse | { type: 'warmed' }
+export type WorkerResponse =
+  | AskResponse
+  | { type: 'warmed' }
+  /** 지금까지 만든 답 (처음부터 전부) */
+  | { type: 'partial'; id: number; text: string }
 
 interface Loaded {
   llama: Llama
@@ -135,6 +139,7 @@ async function warm({ modelPath, cacheDir, turns }: WarmRequest): Promise<void> 
 }
 
 async function ask({
+  id,
   modelPath,
   cacheDir,
   question,
@@ -146,9 +151,14 @@ async function ask({
   const startedAt = performance.now()
   // 질문마다 대화 기록을 새로 만들고, 최근 대화만 이어 붙인다 (./memory)
   current.session.setChatHistory(initialHistory(q, turns))
+  let text = ''
   const answer = await current.session.prompt(q, {
     maxTokens: MAX_TOKENS,
-    budgets: { thoughtTokens: 0 }
+    budgets: { thoughtTokens: 0 },
+    onTextChunk: (chunk) => {
+      text += chunk
+      process.parentPort.postMessage({ type: 'partial', id, text } satisfies WorkerResponse)
+    }
   })
   const timing: Timing = {
     ...current.pending,

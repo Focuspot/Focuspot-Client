@@ -62,6 +62,14 @@ describe('fitAnswer', () => {
     expect(fitAnswer('"햄릿", "오셀로"가 대표작')).toBe('햄릿, 오셀로가 대표작')
     expect(fitAnswer('"기생충" 어때?')).toBe('기생충 어때?')
   })
+  it('만드는 중인 글도 다듬는다 (따옴표가 아직 안 닫힘, 아직 글자가 없음)', () => {
+    expect(['"', '"기생', '"기생충"', '"기생충" 어때?'].map((t) => fitAnswer(t))).toEqual([
+      '',
+      '기생',
+      '기생충',
+      '기생충 어때?'
+    ])
+  })
   it('첫 줄만, 감싼 따옴표는 뗌', () => {
     expect(fitAnswer('"Did you finish the book?"\n\n설명...')).toBe('Did you finish the book?')
   })
@@ -253,11 +261,11 @@ describe('recordTiming (시간 기록)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'focuspot-timing-'))
     const path = join(dir, 'ai-timing.log')
     const timing = { loadMs: 1500, prepareMs: 200, answerMs: 900, device: 'cpu', threads: 4 }
-    for (let i = 1; i <= 35; i++) recordTiming(path, timing, i * 1000)
+    for (let i = 1; i <= 35; i++) recordTiming(path, timing, i * 1000, 800)
     const lines = readFileSync(path, 'utf8').trim().split('\n')
     expect(lines).toHaveLength(30)
     expect(lines[29]).toContain(
-      '기다린 시간 35.0초 · 불러오기 1.5초 · 프롬프트 0.2초 · 답 0.9초 · cpu · 스레드 4'
+      '첫 글자 0.8초 · 기다린 시간 35.0초 · 불러오기 1.5초 · 프롬프트 0.2초 · 답 0.9초 · cpu · 스레드 4'
     )
     rmSync(dir, { recursive: true, force: true })
   })

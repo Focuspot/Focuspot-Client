@@ -96,8 +96,14 @@ export function warmAi(): void {
   stopAfter(TIMEOUT_MS) // 준비가 끝나면(warmed) IDLE_MS 로 줄인다
 }
 
-/** 질문 하나에 답한다. 한 번에 하나만 처리 (작은 PC에서 두 개를 동시에 돌리면 둘 다 느려짐) */
-export async function askAi(question: string): Promise<AiResult> {
+/**
+ * 질문 하나에 답한다. 한 번에 하나만 처리 (작은 PC에서 두 개를 동시에 돌리면 둘 다 느려짐)
+ * @param onPartial 답을 만드는 동안 지금까지의 글을 받는다
+ */
+export async function askAi(
+  question: string,
+  onPartial: (text: string) => void
+): Promise<AiResult> {
   const modelPath = findModel()
   if (!modelPath) return { ok: false, reason: 'no-model' }
   if (busy) return { ok: false, reason: 'busy' }
@@ -108,6 +114,8 @@ export async function askAi(question: string): Promise<AiResult> {
   const id = nextId++
   const { turns, generation } = memory.recall()
   const startedAt = Date.now()
+  let shown = '' // 지금까지 화면에 보낸 글
+  let firstMs: number | null = null // 첫 글자가 나오기까지 걸린 시간
   try {
     const response = await new Promise<AskResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -115,6 +123,14 @@ export async function askAi(question: string): Promise<AiResult> {
         reject(new Error('timeout'))
       }, TIMEOUT_MS)
       const onMessage = (message: WorkerResponse): void => {
+        if (message?.type === 'partial' && message.id === id) {
+          const text = fitAnswer(message.text)
+          if (!text || text === shown) return
+          shown = text
+          firstMs ??= Date.now() - startedAt
+          onPartial(text)
+          return
+        }
         if (message?.type !== 'answer' || message.id !== id) return
         cleanup()
         resolve(message)
@@ -143,7 +159,8 @@ export async function askAi(question: string): Promise<AiResult> {
     recordTiming(
       join(app.getPath('userData'), 'ai-timing.log'),
       response.timing,
-      Date.now() - startedAt
+      Date.now() - startedAt,
+      firstMs
     )
     const answer = fitAnswer(response.answer)
     if (!answer) return { ok: false, reason: 'error' }

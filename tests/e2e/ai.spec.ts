@@ -111,3 +111,29 @@ test('?를 치면 AI를 미리 켜고, 질문하지 않으면 다시 꺼진다',
   await page.getByRole('button', { name: '취소' }).click()
   await expect.poll(aiProcessCount, { timeout: 30_000 }).toBe(0)
 })
+
+test('답을 만드는 대로 말풍선에 보이고, 마지막에 완성된 답이 남는다', async () => {
+  test.skip(!hasModel, '모델 파일이 없는 PC')
+  const { page } = ctx
+  await startFocus(page)
+  // 말풍선에 나타난 AI 글을 모두 모은다
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    new MutationObserver(() => {
+      const el = document.querySelector('[aria-label="AI가 답하는 중"] [data-bubble-text]')
+      const text = el?.textContent
+      if (text && text !== seen.at(-1)) seen.push(text)
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
+  await page.getByText('+ 한마디').click()
+  await page.getByPlaceholder('지금 뭐 하고 있나요?').fill('?재귀 함수가 뭐야?')
+  await page.keyboard.press('Enter')
+
+  const answer = page.getByRole('status', { name: 'AI 답' })
+  await expect(answer).toBeVisible({ timeout: 60_000 })
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen)
+  expect(seen.length).toBeGreaterThan(2)
+  expect(seen[0].length).toBeLessThan(seen.at(-1)!.length)
+  await expect(answer.locator('[data-bubble-text]')).toHaveText(seen.at(-1)!)
+})

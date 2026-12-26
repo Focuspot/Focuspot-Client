@@ -19,7 +19,16 @@ const AI_FAILED = {
   error: '지금은 답하기 어려워'
 } as const
 
-type AiBubble = { status: 'thinking' } | { status: 'answer'; text: string }
+const AI_LABEL = { thinking: 'AI가 생각 중', writing: 'AI가 답하는 중', answer: 'AI 답' } as const
+
+/** 생각 중 → 답하는 중(만드는 대로 보여 줌) → 답 */
+type AiBubble = { status: 'thinking' } | { status: 'writing' | 'answer'; text: string }
+
+/** 말풍선 글이 2줄에서 잘렸는지 */
+function isClipped(bubble: HTMLElement | null): boolean {
+  const text = bubble?.querySelector<HTMLElement>('[data-bubble-text]')
+  return !!text && text.scrollHeight > text.clientHeight
+}
 
 function OverlayMain(): React.JSX.Element {
   const navigate = useNavigate()
@@ -37,6 +46,7 @@ function OverlayMain(): React.JSX.Element {
   // 말풍선에 마우스를 올리면, 2줄에 다 안 들어가는 글은 전문을 펼쳐 보여 준다
   const [hovered, setHovered] = useState(false)
   const [clipped, setClipped] = useState(false)
+  const bubbleRef = useRef<HTMLButtonElement>(null)
   const mounted = useRef(true)
 
   const characterImage = getCharacterImage(character, customImage)
@@ -96,16 +106,20 @@ function OverlayMain(): React.JSX.Element {
 
   const askAi = async (question: string): Promise<void> => {
     setAi({ status: 'thinking' })
-    const result = await window.focuspot.askAi(question)
+    const result = await window.focuspot.askAi(question, (text) => {
+      if (!mounted.current) return
+      setAi({ status: 'writing', text })
+      // 마우스를 올려 둔 채 글이 2줄을 넘기면 바로 펼쳐지게 다시 잰다
+      requestAnimationFrame(() => setClipped(isClipped(bubbleRef.current)))
+    })
     if (!mounted.current) return
     setAi({ status: 'answer', text: result.ok ? result.answer : AI_FAILED[result.reason] })
   }
 
   /** 마우스가 말풍선 위에 있을 때, 글이 2줄에서 잘렸는지 잰다 */
-  const checkClipped = (e: React.MouseEvent<HTMLButtonElement>): void => {
+  const checkClipped = (): void => {
     setHovered(true)
-    const text = e.currentTarget.querySelector<HTMLElement>('[data-bubble-text]')
-    setClipped(!!text && text.scrollHeight > text.clientHeight)
+    setClipped(isClipped(bubbleRef.current))
   }
 
   const handleBubbleInput = (value: string): void => {
@@ -121,9 +135,9 @@ function OverlayMain(): React.JSX.Element {
     const question = parseAiQuestion(bubbleInput)
     setShowInput(false)
     setBubbleInput('')
-    // "?"로 시작하면 내 말풍선은 그대로 두고 AI에게 질문 (생각 중에는 새 질문을 받지 않음)
+    // "?"로 시작하면 내 말풍선은 그대로 두고 AI에게 질문 (답이 끝나기 전에는 새 질문을 받지 않음)
     if (question !== null) {
-      if (question && ai?.status !== 'thinking') void askAi(question)
+      if (question && (!ai || ai.status === 'answer')) void askAi(question)
       return
     }
     setBubble(bubbleInput.trim())
@@ -141,6 +155,7 @@ function OverlayMain(): React.JSX.Element {
           말풍선이 없거나 한 줄·두 줄이어도 캐릭터 위치가 바뀌지 않게 한다 */}
       <div className="flex h-[51px] items-end justify-center">
         <button
+          ref={bubbleRef}
           className="no-drag mb-2 max-w-[140px]"
           onMouseEnter={checkClipped}
           onMouseMove={checkClipped}
@@ -165,7 +180,8 @@ function OverlayMain(): React.JSX.Element {
           ) : ai ? (
             <div
               role="status"
-              aria-label={ai.status === 'thinking' ? 'AI가 생각 중' : 'AI 답'}
+              aria-label={AI_LABEL[ai.status]}
+              aria-busy={ai.status === 'writing'} // 화면 읽기는 완성된 답만
               className="relative rounded-2xl bg-surface px-3 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-float ring-1 ring-clay/50"
             >
               <span

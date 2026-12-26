@@ -95,7 +95,10 @@ function registerAiHandlers(): void {
     if (!isAppUrl(event.senderFrame?.url ?? '')) return { ok: false, reason: 'error' }
     const question = sanitizeQuestion(value)
     if (!question) return { ok: false, reason: 'error' }
-    return askAi(question)
+    // 답을 만드는 대로 화면에 보낸다
+    return askAi(question, (text) => {
+      if (!event.sender.isDestroyed()) event.sender.send('ai:partial', text)
+    })
   })
   ipcMain.on('ai:warm', (event) => {
     if (isAppUrl(event.senderFrame?.url ?? '')) warmAi()
