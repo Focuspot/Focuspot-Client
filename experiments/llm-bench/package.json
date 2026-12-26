@@ -1,0 +1,12 @@
+{
+  "name": "focuspot-llm-bench",
+  "private": true,
+  "type": "module",
+  "description": "로컬 공부 친구용 작은 LLM 측정 (앱과 분리된 시험판)",
+  "scripts": {
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "node-llama-cpp": "3.22.4"
+  }
+}

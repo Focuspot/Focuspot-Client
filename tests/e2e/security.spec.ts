@@ -11,7 +11,7 @@ test.afterAll(async () => {
   removeUserData(ctx.userData)
 })
 
-test('화면에는 정해진 기능 6개만 열려 있다', async () => {
+test('화면에는 정해진 기능 8개만 열려 있다', async () => {
   const exposed = await ctx.page.evaluate(() => ({
     focuspot: Object.keys(window.focuspot).sort(),
     // @ts-expect-error 노출되지 않아야 하는 값
@@ -21,12 +21,14 @@ test('화면에는 정해진 기능 6개만 열려 있다', async () => {
   }))
   expect(exposed).toEqual({
     focuspot: [
+      'askAi',
       'enterOverlay',
       'exitOverlay',
       'onSystemPause',
       'quit',
       'saveSession',
-      'takeSession'
+      'takeSession',
+      'warmAi'
     ],
     electron: 'undefined',
     process: 'undefined',

@@ -103,3 +103,36 @@ test('오버레이: 말풍선이 없거나 길어도 캐릭터 위치는 그대�
   await expect(page.getByText('잠깐 쉬는 중 ☕')).toBeVisible()
   expect(await top()).toBe(base) // 쉬는 중 안내
 })
+
+test('긴 말풍선은 2줄로 보이고, 마우스를 올리면 전문이 펼쳐진다', async () => {
+  const { app, page } = ctx
+  await startFocus(page)
+  const full = page.getByTestId('bubble-full')
+  const write = async (text: string): Promise<void> => {
+    await page.getByPlaceholder('지금 뭐 하고 있나요?').fill(text)
+    await page.keyboard.press('Enter')
+    await page.mouse.move(80, 190) // 말풍선 밖
+  }
+
+  // 짧은 글은 펼치지 않는다
+  await page.getByText('+ 한마디').click()
+  await write('수학 공부')
+  await page.getByText('수학 공부').hover()
+  await expect(full).toBeHidden()
+
+  // 긴 글(최대 30자)은 전문이 창 안에 모두 보인다. 창 크기는 그대로
+  const long = '오늘은 알고리즘 여섯문제 풀고 영어단어까지 외울거야'
+  await page.getByText('수학 공부').click()
+  await write(long)
+  await expect(full).toBeHidden()
+  await page.getByText(long).hover()
+  await expect(full).toHaveText(long)
+  await expect(full).toBeInViewport({ ratio: 1 })
+  expect(await windowSize(app)).toEqual([164, 212])
+
+  // 펼쳐진 글 위로 옮겨도 유지, 벗어나면 접힘
+  await full.hover()
+  await expect(full).toBeVisible()
+  await page.mouse.move(80, 190)
+  await expect(full).toBeHidden()
+})

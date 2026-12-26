@@ -7,7 +7,7 @@
 #   git push --follow-tags     # 태그까지 push → 이 워크플로 시작
 #
 # 시험 빌드: GitHub → Actions → Release → "Run workflow" 에서 브랜치를 고르면
-#   설치 파일만 만들고(Artifacts 에서 내려받기) 릴리스는 만들지 않음
+#   윈도우 설치 파일만 만들고(Artifacts 에서 내려받기) 릴리스는 만들지 않음
 name: Release
 
 on:
@@ -26,20 +26,14 @@ permissions:
 jobs:
   build:
     name: 빌드 (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    runs-on: ${{ matrix.name == 'Windows' && 'windows-latest' || 'macos-latest' }}
+    timeout-minutes: 60 # AI 모델(1.5GB)을 받아 압축하느라 오래 걸림
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            # 실제 빌드 전에 타입체크까지 (npm run build 포함)
-            command: npm run build:win -- --publish never
-          - name: macOS
-            os: macos-latest
-            # 인증서가 없으므로 ad-hoc 서명(-) — 애플 실리콘 맥에서 실행되려면 서명이 꼭 필요
-            command: npm run build:mac -- --publish never -c.mac.identity=-
+        # 정식 릴리스(태그)는 둘 다, 시험 빌드(직접 실행)는 윈도우만
+        # (맥용 컴퓨터는 배정이 오래 걸리거나 실패할 때가 있음)
+        name: ${{ fromJSON(github.ref_type == 'tag' && '["Windows", "macOS"]' || '["Windows"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -60,8 +54,14 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      - name: 앱 빌드
-        run: ${{ matrix.command }}
+      - name: 앱 빌드 (Windows)
+        if: matrix.name == 'Windows'
+        run: npm run build:win -- --publish never
+
+      - name: 앱 빌드 (macOS)
+        if: matrix.name == 'macOS'
+        # 인증서가 없으므로 ad-hoc 서명(-) — 애플 실리콘 맥에서 실행되려면 서명이 꼭 필요
+        run: npm run build:mac -- --publish never -c.mac.identity=-
         env:
           # 키체인에서 인증서를 찾지 않음 (없으므로)
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -71,6 +71,7 @@ jobs:
           name: focuspot-${{ matrix.name }}
           if-no-files-found: error
           retention-days: 7
+          compression-level: 0 # 이미 압축된 설치 파일이라 다시 압축하지 않음
           path: |
             dist/*.exe
             dist/*.dmg

@@ -16,6 +16,8 @@ import icon from '../../resources/icon.png?asset'
 import { isSafeExternalUrl, matchesAppUrl } from './guards'
 import { sanitizeSession } from './session'
 import { defaultPositionIn, isPositionVisible, type Point } from './windowPosition'
+import { askAi, forgetChat, shutdownAi, warmAi } from './ai'
+import { sanitizeQuestion } from './ai/text'
 
 // ── 앱 화면 외 접근 차단 ──────────────────────────────────
 // 앱 창에는 focusPot 화면만 열리도록 한다. (링크·HTML 파일을 끌어다 놓거나,
@@ -84,6 +86,24 @@ function registerSessionHandlers(): void {
       return null
     }
   })
+}
+
+// ── AI 친구 ──────────────────────────────────────────
+// 말풍선에 "?"로 시작해 쓰면 질문이 여기로 온다. 모델은 별도 프로세스에서 필요할 때만 켜진다 (./ai).
+function registerAiHandlers(): void {
+  ipcMain.handle('ai:ask', async (event, value: unknown) => {
+    if (!isAppUrl(event.senderFrame?.url ?? '')) return { ok: false, reason: 'error' }
+    const question = sanitizeQuestion(value)
+    if (!question) return { ok: false, reason: 'error' }
+    // 답을 만드는 대로 화면에 보낸다
+    return askAi(question, (text) => {
+      if (!event.sender.isDestroyed()) event.sender.send('ai:partial', text)
+    })
+  })
+  ipcMain.on('ai:warm', (event) => {
+    if (isAppUrl(event.senderFrame?.url ?? '')) warmAi()
+  })
+  app.on('will-quit', shutdownAi)
 }
 
 // ── 창 위치 기억 ──────────────────────────────────────────
@@ -200,7 +220,11 @@ function createWindow(): void {
   // 화면에서 오는 메시지는 이 3개만 받고, focusPot 화면에서 온 것만 처리
   const handlers: Record<string, (event: IpcMainEvent) => void> = {
     'window:overlay': (e) => fromApp(e) && switchMode('overlay'),
-    'window:setup': (e) => fromApp(e) && switchMode('setup'),
+    'window:setup': (e) => {
+      if (!fromApp(e)) return
+      forgetChat() // 집중이 끝나면 AI와 나눈 대화도 잊는다
+      switchMode('setup')
+    },
     'app:quit': (e) => fromApp(e) && app.quit()
   }
   for (const [channel, handler] of Object.entries(handlers)) ipcMain.on(channel, handler)
@@ -255,6 +279,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_, permission) => allowed.has(permission))
 
   registerSessionHandlers()
+  registerAiHandlers()
 
   // 개발 모드(npm run dev)에서도 Dock에 focusPot 아이콘 표시 (빌드된 앱은 build/icon.icns 사용)
   if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)

@@ -197,8 +197,8 @@ def render(name: str, cfg: dict) -> None:
     )
 
 
-# 고양이는 Gemini로 만든 애니메이션(cat.webp)을 쓰므로 GIF를 만들지 않는다
-SKIP = {'cat'}
+# 고양이·강아지는 Gemini로 만든 애니메이션(cat.gif, dog.gif)을 쓰므로 GIF를 만들지 않는다
+SKIP = {'cat', 'dog'}
 
 for n, c in CONF.items():
     if n in SKIP:
