@@ -79,6 +79,10 @@ function stopAfter(ms: number): void {
   idleTimer = setTimeout(stopWorker, ms)
 }
 
+/** 시간 기록은 개발용. 설치한 앱에서는 FOCUSPOT_AI_TIMING=1 로 켰을 때만 남긴다 */
+const shouldRecordTiming = (): boolean =>
+  !app.isPackaged || process.env['FOCUSPOT_AI_TIMING'] === '1'
+
 const cacheDir = (): string => join(app.getPath('userData'), 'ai-cache')
 
 /** 질문을 쓰기 시작했을 때 모델을 미리 켜 둔다. 다 쓰는 동안 준비되어 답을 덜 기다린다 */
@@ -156,12 +160,14 @@ export async function askAi(
       } satisfies WorkerMessage)
     })
     if (!response.ok) return { ok: false, reason: 'error' }
-    recordTiming(
-      join(app.getPath('userData'), 'ai-timing.log'),
-      response.timing,
-      Date.now() - startedAt,
-      firstMs
-    )
+    if (shouldRecordTiming()) {
+      recordTiming(
+        join(app.getPath('userData'), 'ai-timing.log'),
+        response.timing,
+        Date.now() - startedAt,
+        firstMs
+      )
+    }
     const answer = fitAnswer(response.answer)
     if (!answer) return { ok: false, reason: 'error' }
     memory.remember({ question, answer }, generation)

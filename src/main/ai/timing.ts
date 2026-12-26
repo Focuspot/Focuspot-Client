@@ -1,4 +1,5 @@
 // 답이 느릴 때 어디서 오래 걸리는지 보기 위한 시간 기록 (사용자 데이터 폴더의 ai-timing.log).
+// 개발 모드에서만 남긴다 (설치한 앱에서는 FOCUSPOT_AI_TIMING=1 일 때만).
 // 시간과 설정만 적고, 질문·답 내용은 적지 않는다.
 
 import { existsSync, readFileSync, writeFileSync } from 'fs'
