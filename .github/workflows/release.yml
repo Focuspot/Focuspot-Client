@@ -84,7 +84,7 @@ jobs:
     needs: build
     if: github.ref_type == 'tag' # 시험 빌드(직접 실행)에서는 릴리스를 만들지 않음
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30 # 모델이 들어간 설치 파일(합쳐서 5GB 안팎)을 받아서 다시 올림
     permissions:
       contents: write # 릴리스를 만들 권한 (이 job 에만)
     steps:
